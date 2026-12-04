@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'shiheng-demo-v1';
+const STORAGE_KEY = 'shiheng-finals-demo-v1';
 const STATIC_PUBLIC_SITE = document.documentElement.dataset.publicDemo === 'true';
 const DEFAULT_PROFILE = {
   name: '小周', weight: 68.4, target: 64, bodyfat: 22.5, targetBodyfat: 19.5,
@@ -24,17 +24,23 @@ let exerciseCatalog = [];
 let sisuMenuCatalog = null;
 let campusDirectory = null;
 let universityDirectory = null;
+let communitySchoolCities = {};
+const communityCityDrafts = new WeakMap();
 let toastTimer;
 let pageUnitObserver = null;
 let selectedMealImage = null;
 let activeNutritionResult = null;
 let nutritionBaseItems = [];
 let assistantBusy = false;
+let assistantOpener = null;
 let assistantMascotMoodTimer = null;
 let welcomeMascotReactionTimer = null;
 let assistantConversationHistory = [];
-let assistantTextProvider = 'qwen';
+let assistantMealRequest = null;
+let assistantTextProvider = 'openai';
 let guidedClockInterval = null;
+let backConsultProposal = null;
+let backConsultUndo = null;
 let localDemoMode = STATIC_PUBLIC_SITE;
 let agentServiceMode = 'checking';
 let agentLastRunMode = 'not_run';
@@ -62,7 +68,7 @@ function freshState() {
     completedDays: ['一', '二'],
     trainingFocus: 'full', trainingEquipment: 'bodyweight', trainingDuration: 25, trainingVariant: 0,
     trainingSessionDate: dateKey(new Date()), trainingSessionId: makeTrainingSessionId(), exerciseLogs: [],
-    activeWorkout: null,
+    activeWorkout: null, backTargets: {},
     trainingPlanItems: null, exerciseLibraryFocus: 'all', exerciseSearch: '',
     trainingLogs: makeDemoTrainingLogs(),
     foodSceneFilter: 'campus', foodSearch: '', proteinFocus: false, vegetarianOnly: false,
@@ -187,6 +193,72 @@ function refreshCampusSuggestions(schoolInput) {
   const schools = [...new Set([...entries.map((entry) => entry.school), ...(universityDirectory?.schools || [])])];
   const matches = query ? schools.filter((school) => normalizedCampusText(school).includes(query)) : schools;
   schoolList.innerHTML = matches.slice(0, 80).map((school) => `<option value="${escapeHTML(school)}"></option>`).join('');
+  if (schoolInput?.form) syncCommunityCityField(schoolInput.form);
+}
+
+function canonicalCommunitySchool(value) {
+  const name = cleanMenuText(value, 80);
+  if (isSisuSchoolName(name)) return '上海外国语大学';
+  const key = normalizedCampusText(name.normalize('NFKC'));
+  return (universityDirectory?.schools || []).find((school) => normalizedCampusText(school.normalize('NFKC')) === key) || name;
+}
+
+function publishedSchoolCity(school) {
+  return Object.hasOwn(communitySchoolCities, school) ? communitySchoolCities[school] : '';
+}
+
+function communityCityKey(value) {
+  return normalizedCampusText(value.normalize('NFKC')).replace(/市$/, '');
+}
+
+function communitySchoolKey(school) {
+  return normalizedCampusText(school.normalize('NFKC'));
+}
+
+function draftCommunityLocation(form) {
+  const school = canonicalCommunitySchool(form.elements.universityName.value);
+  const schoolKey = communitySchoolKey(school);
+  const officialCity = publishedSchoolCity(school);
+  const draft = communityCityDrafts.get(form);
+  const manualCity = draft?.schoolKey === schoolKey ? draft.city : '';
+  return { school, schoolKey, officialCity, manualCity, city: manualCity || officialCity };
+}
+
+function syncCommunityCityField(form, { fill = true } = {}) {
+  const { school, officialCity, manualCity, city } = draftCommunityLocation(form);
+  const cityInput = form.elements.communityCity;
+  const preview = form.querySelector('[data-community-match-preview]');
+  const reset = form.querySelector('[data-reset-community-city]');
+  if (fill) cityInput.value = city;
+  reset.hidden = !manualCity || !officialCity;
+  if (!school) {
+    preview.textContent = '填好高校后，这里会显示为你匹配的社区。';
+    return;
+  }
+  if (city) {
+    const match = manualCity ? '所在城市已手动设置' : '已按高校所在地匹配';
+    preview.textContent = `${match}。保存后可进入${school}社区和${city}大学生社区。`;
+  } else {
+    preview.textContent = '暂未查到高校所在地。保存后可进入同校社区；补填所在城市后可进入同城社区。';
+  }
+}
+
+function resetCommunityCityDraft(form, value) {
+  const school = canonicalCommunitySchool(form.elements.universityName.value);
+  const city = cleanMenuText(value, 30);
+  communityCityDrafts.set(form, { schoolKey: communitySchoolKey(school), city: communityCityKey(city) ? city : '' });
+}
+
+function refreshCommunity() {
+  if (!document.getElementById('homeCommunity').open || !document.getElementById('view-today').classList.contains('active')) return;
+  const school = state.profileOnboardingDone ? canonicalCommunitySchool(state.profile.universityName) : '';
+  const city = state.profileOnboardingDone
+    ? cleanMenuText(state.profile.communityCity, 30) || publishedSchoolCity(school)
+    : '';
+  const key = communityCityKey(city);
+  window.ShiHengCommunity.open({
+    school, city: key ? city : '', schoolKey: communitySchoolKey(school), cityKey: key
+  });
 }
 
 function normalizeLocalMenuRecord(row) {
@@ -259,6 +331,16 @@ function recommendationFoodPool() {
   return [...recommendableLocalFoods(), ...foods];
 }
 
+function normalizeWorkoutClock(clock) {
+  if (!clock || !Number.isInteger(clock.index) || clock.index < 0 || clock.index >= 60) return null;
+  return {
+    index: clock.index,
+    elapsed: Math.min(10800_000, Math.max(0, Number(clock.elapsed) || 0)),
+    started: Number.isFinite(clock.started) && clock.started <= Date.now() ? Math.max(0, clock.started) : 0,
+    manual: typeof clock.manual === 'string' && clock.manual.length < 15 && Number.isFinite(Number(clock.manual)) ? clock.manual : null
+  };
+}
+
 function normalizeActiveWorkout(candidate, sessionId, sessionDate) {
   if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)
     || sessionDate !== dateKey(new Date()) || candidate.sessionId !== sessionId) return null;
@@ -271,6 +353,8 @@ function normalizeActiveWorkout(candidate, sessionId, sessionDate) {
       setsByIndex[index] = sets.slice(-12).map((set) => ({
         reps: set?.reps !== null && set?.reps !== undefined && Number.isFinite(Number(set.reps)) ? Math.min(200, Math.max(0, Math.round(Number(set.reps)))) : null,
         weightKg: set?.weightKg !== null && set?.weightKg !== undefined && Number.isFinite(Number(set.weightKg)) ? Math.min(300, Math.max(0, Number(set.weightKg))) : null,
+        seconds: Number.isFinite(set?.seconds) ? Math.min(180, Math.max(1, Math.round(set.seconds))) : null,
+        perSide: Boolean(set?.perSide),
         completedAt: typeof set?.completedAt === 'string' ? set.completedAt.slice(0, 32) : ''
       }));
     }
@@ -285,12 +369,24 @@ function normalizeActiveWorkout(candidate, sessionId, sessionDate) {
       };
     }
   }
+  const backDrafts = {};
+  for (const [key, value] of Object.entries(candidate.backDrafts || {})) {
+    if (!/^\d{1,2}:\d{1,2}$/.test(key) || !value) continue;
+    backDrafts[key] = {};
+    for (const field of ['reps', 'weightKg']) {
+      const input = value[field];
+      if (typeof input === 'string' && input.length <= 24 && (input === '' || Number.isFinite(Number(input)))) backDrafts[key][field] = input === '' ? '' : String(Number(input));
+    }
+  }
   const restDurationSec = [30, 45, 60, 90, 120, 180].includes(Number(candidate.restDurationSec)) ? Number(candidate.restDurationSec) : 60;
   const restEndsAt = Number(candidate.restEndsAt);
+  const workClock = normalizeWorkoutClock(candidate.workClock);
+  const actionClock = normalizeWorkoutClock(candidate.actionClock);
   return {
-    sessionId, startedAt,
+    sessionId, startedAt, workClock, actionClock, closingEarly: Boolean(candidate.closingEarly), studioVersion: Number(candidate.studioVersion) || 0,
     currentIndex: Number.isInteger(candidate.currentIndex) ? Math.max(0, Math.min(60, candidate.currentIndex)) : 0,
-    setsByIndex, drafts,
+    setsByIndex, drafts, backDrafts,
+    restPausedSec: Math.max(0, Math.min(180, Math.round(Number(candidate.restPausedSec) || 0))),
     restEndsAt: Number.isFinite(restEndsAt) && restEndsAt > Date.now() ? restEndsAt : 0,
     restDurationSec,
     collapsed: Boolean(candidate.collapsed)
@@ -309,13 +405,15 @@ function loadState() {
         ...DEFAULT_PROFILE, ...saved.profile,
         goalType: normalizeGoalType(saved.profile.goalType, goalSchemaVersion),
         universityName: cleanMenuText(saved.profile.universityName, 80),
-        campusName: cleanMenuText(saved.profile.campusName, 80)
+        campusName: cleanMenuText(saved.profile.campusName, 80),
+        communityCity: cleanMenuText(saved.profile.communityCity, 30)
       },
       campusId: /^[a-z0-9-]{2,64}$/.test(String(saved.campusId || '')) ? String(saved.campusId) : defaults.campusId,
       profileOnboardingDone: typeof saved.profileOnboardingDone === 'boolean' ? saved.profileOnboardingDone : true,
       profileOnboardingDismissed: typeof saved.profileOnboardingDismissed === 'boolean' ? saved.profileOnboardingDismissed : true,
       localMenuRecords: sanitizeLocalMenuRecords(saved.localMenuRecords),
       trainingFocus: saved.trainingFocus === 'lower' ? 'legs' : saved.trainingFocus === 'upper' ? 'full' : saved.trainingFocus || defaults.trainingFocus,
+      backTargets: window.BackCoach.normalizeTargets(saved.backTargets),
       trainingLogs: Array.isArray(saved.trainingLogs) ? saved.trainingLogs : defaults.trainingLogs,
       trainingPlanItems: !legacyFocus && Array.isArray(saved.trainingPlanItems) ? saved.trainingPlanItems : null,
       trainingSessionDate: saved.trainingSessionDate === dateKey(new Date()) ? saved.trainingSessionDate : defaults.trainingSessionDate,
@@ -353,6 +451,7 @@ function startNewTrainingSession() {
 }
 
 function startGuidedWorkout() {
+  if (state.activeWorkout) return;
   if (state.trainingLogs.some((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId && !log.demo)) {
     notify('今天这组训练已经保存。');
     return;
@@ -362,51 +461,133 @@ function startGuidedWorkout() {
     notify('计划动作都已完成，选一个体感即可保存训练。');
     return;
   }
+  state.trainingPlanItems = getTrainingPlan();
   state.activeWorkout = {
-    sessionId: state.trainingSessionId, startedAt: Date.now(), currentIndex: firstIndex,
-    setsByIndex: {}, drafts: {}, restEndsAt: 0, restDurationSec: 60, collapsed: false
+    studioVersion: 1, workClock: null, actionClock: null, sessionId: state.trainingSessionId, startedAt: Date.now(), currentIndex: firstIndex,
+    setsByIndex: {}, drafts: {}, backDrafts: {}, restEndsAt: 0, restPausedSec: 0, restDurationSec: 60, collapsed: false
   };
   persist();
   renderTrainingPlan();
   syncGuidedClock();
 }
 
-function recordGuidedSet() {
+function recordBackSet(rowIndex) {
   const active = state.activeWorkout;
+  if (!active) return;
   const plan = getTrainingPlan();
   const index = nextIncompleteExerciseIndex(plan);
   const exercise = exerciseCatalog.find((entry) => entry.id === plan[index]?.id);
-  if (!active || !exercise || active.restEndsAt > Date.now()) return;
-  const prescription = getExercisePrescription(exercise);
+  if (!exercise) return;
+  const prescription = getExercisePrescription(exercise, plan[index]);
+  if (prescription.mode === 'duration') return;
   const records = active.setsByIndex[index] || [];
-  if (records.length >= prescription.sets) return;
-  const repsInput = document.querySelector(`[data-guided-draft="reps"][data-guided-index="${index}"]`);
-  const weightInput = document.querySelector(`[data-guided-draft="weightKg"][data-guided-index="${index}"]`);
-  const repsRaw = repsInput?.value ?? active.drafts?.[index]?.reps ?? prescription.reps;
-  const weightRaw = weightInput?.value ?? active.drafts?.[index]?.weightKg ?? '';
-  const reps = String(repsRaw).trim() ? Number(repsRaw) : null;
-  const weightKg = String(weightRaw).trim() ? Number(weightRaw) : null;
-  if (reps !== null && (!Number.isFinite(reps) || reps < 1 || reps > 200)) {
-    notify('次数请填写 1–200 之间的数字。');
+  const saved = records[rowIndex];
+  if (!saved && (rowIndex !== records.length || rowIndex >= prescription.sets
+    || active.restEndsAt > Date.now() || active.restPausedSec)) return;
+
+  const row = document.querySelector(`#guidedSession [data-back-record="${rowIndex}"]`)?.closest('tr');
+  const rawWeight = row?.querySelector('[data-back-input="weightKg"]')?.value ?? '';
+  const rawReps = row?.querySelector('[data-back-input="reps"]')?.value;
+  if (rawWeight === undefined || rawReps === undefined) return;
+  const isHold = prescription.mode === 'hold';
+  const clock = active.workClock;
+  const reps = isHold && !saved && clock?.started && clock.index === index
+    ? Math.floor(workClockElapsed(clock) / 1000) : Number(rawReps);
+  const weightKg = rawWeight === '' ? null : Number(rawWeight);
+  const maxValue = isHold ? 180 : 200;
+  if (!Number.isInteger(reps) || reps < 1 || reps > maxValue) {
+    notify(`请输入 1–${maxValue} 之间的整数${isHold ? '秒数' : '次数'}。`);
     return;
   }
   if (weightKg !== null && (!Number.isFinite(weightKg) || weightKg < 0 || weightKg > 300)) {
     notify('负重请填写 0–300 kg，或留空。');
     return;
   }
-  active.drafts ||= {};
-  active.drafts[index] = { reps, weightKg };
-  active.setsByIndex ||= {};
-  active.setsByIndex[index] = [...records, { reps, weightKg, completedAt: new Date().toISOString() }];
-  active.restEndsAt = active.setsByIndex[index].length < prescription.sets
-    ? Date.now() + Number(active.restDurationSec || 60) * 1000 : 0;
+
+  records[rowIndex] = {
+    reps: isHold ? null : reps, seconds: isHold ? reps : null, perSide: prescription.perSide,
+    weightKg, completedAt: saved?.completedAt || new Date().toISOString()
+  };
+  active.setsByIndex[index] = records;
+  if (!saved && isHold) active.workClock = null;
+  delete active.backDrafts?.[`${index}:${rowIndex}`];
+  if (!saved && records.length < prescription.sets) {
+    active.restEndsAt = Date.now() + prescription.restSec * 1000;
+  }
   persist();
-  renderTrainingPlan();
+  renderGuidedWorkout();
+  notify(saved ? '已更新这一组的实际记录。' : `第 ${rowIndex + 1} 组已记录。`);
+}
+
+function toggleBackRest() {
+  const active = state.activeWorkout;
+  if (!active) return;
+  if (active.restPausedSec) {
+    active.restEndsAt = Date.now() + active.restPausedSec * 1000;
+    active.restPausedSec = 0;
+  } else {
+    active.restPausedSec = Math.max(0, Math.ceil((active.restEndsAt - Date.now()) / 1000));
+    active.restEndsAt = 0;
+  }
+  persist();
+  renderGuidedWorkout();
 }
 
 function skipGuidedRest() {
   if (!state.activeWorkout) return;
   state.activeWorkout.restEndsAt = 0;
+  state.activeWorkout.restPausedSec = 0;
+  persist();
+  renderGuidedWorkout();
+}
+
+function workClockElapsed(clock) {
+  return clock.elapsed + (clock.started ? Date.now() - clock.started : 0);
+}
+
+function toggleWorkClock() {
+  const active = state.activeWorkout;
+  const index = nextIncompleteExerciseIndex();
+  if (!active || index < 0) return;
+  const minutesInput = document.querySelector('[data-actual-minutes]');
+  const holdRow = active.setsByIndex[index]?.length || 0;
+  const holdInput = document.querySelector('[data-hold-clock]') && document.querySelector(`[data-back-input="reps"][data-back-row="${holdRow}"]`);
+  const input = minutesInput || holdInput;
+  if (!input) return;
+  const clock = active.workClock?.index === index ? active.workClock : { index, started: 0, elapsed: 0, manual: input.value };
+  if (clock.started) {
+    clock.elapsed = workClockElapsed(clock);
+    clock.started = 0;
+    if (minutesInput && clock.elapsed >= 6000) clock.manual = String(Math.round(clock.elapsed / 6000) / 10);
+    if (holdInput && clock.elapsed >= 1000) {
+      const key = `${index}:${holdRow}`;
+      active.backDrafts ||= {};
+      active.backDrafts[key] = { ...active.backDrafts[key], reps: String(Math.floor(clock.elapsed / 1000)) };
+    }
+  } else {
+    clock.started = Date.now();
+    clock.manual = input.value;
+  }
+  active.workClock = clock;
+  persist();
+  renderGuidedWorkout();
+}
+
+function toggleActionClock() {
+  const active = state.activeWorkout;
+  const input = document.querySelector('[data-strength-minutes]');
+  if (!active || !input) return;
+  const index = active.currentIndex;
+  const clock = active.actionClock?.index === index ? active.actionClock : { index, started: 0, elapsed: 0, manual: input.value };
+  if (clock.started) {
+    clock.elapsed = workClockElapsed(clock);
+    clock.started = 0;
+    if (clock.elapsed >= 6000) clock.manual = String(Math.round(clock.elapsed / 6000) / 10);
+  } else {
+    clock.manual = input.value;
+    clock.started = Date.now();
+  }
+  active.actionClock = clock;
   persist();
   renderGuidedWorkout();
 }
@@ -416,18 +597,27 @@ function completeGuidedAction(index, allowIncomplete = false) {
   const plan = getTrainingPlan();
   const exercise = exerciseCatalog.find((entry) => entry.id === plan[index]?.id);
   if (!active || !exercise || index !== nextIncompleteExerciseIndex(plan)) return;
-  const prescription = getExercisePrescription(exercise);
-  active.setsByIndex ||= {};
-  if (prescription.timed && !(active.setsByIndex[index] || []).length) {
-    active.setsByIndex[index] = [{ reps: null, weightKg: null, completedAt: new Date().toISOString() }];
-  }
+  const prescription = getExercisePrescription(exercise, plan[index]);
+  const isDuration = prescription.mode === 'duration';
   const recorded = active.setsByIndex[index] || [];
-  if (!prescription.timed && recorded.length < prescription.sets && !allowIncomplete) {
-    notify(`还差 ${prescription.sets - recorded.length} 组；也可以结束本动作并按已完成的组数记录。`);
+  if (!isDuration && (recorded.length === 0 || (recorded.length < prescription.sets && !allowIncomplete))) {
+    notify(`还差 ${prescription.sets - recorded.length} 组，也可以按已记录组数结束。`);
+    return;
+  }
+  const clock = isDuration ? active.workClock : active.actionClock;
+  const actualInput = document.querySelector(isDuration ? '[data-actual-minutes]' : '[data-strength-minutes]');
+  const actual = clock?.started && clock.index === index
+    ? Math.round(workClockElapsed(clock) / 6000) / 10
+    : actualInput?.value ? Number(actualInput.value) : null;
+  if ((isDuration || actual !== null) && (!Number.isFinite(actual) || actual < 0.1 || actual > 180)) {
+    notify('请输入 0.1–180 分钟的实际时长，或继续计时。');
     return;
   }
   active.restEndsAt = 0;
-  toggleExerciseComplete(index);
+  active.restPausedSec = 0;
+  active.workClock = null;
+  active.actionClock = null;
+  toggleExerciseComplete(index, actual);
 }
 
 function persist() {
@@ -519,7 +709,8 @@ function exerciseMatchesFocus(exercise, focus) {
   return areas.includes(focus);
 }
 
-function defaultTrainingPlan() {
+// Compatibility for sessions created before per-action prescriptions were stored.
+function legacyTrainingPlan() {
   if (!exerciseCatalog.length) return [];
   const focus = state.trainingFocus || 'full';
   const duration = Number(state.trainingDuration) || 25;
@@ -545,11 +736,26 @@ function defaultTrainingPlan() {
   }
 
   if (cooldown) plan.push({ id: cooldown.id, durationMin: cooldown.durationMin, round: 1 });
-  const mainItems = exerciseCatalog.filter((item) => item.phase === 'main'
+  const legacyActive = state.activeWorkout && !state.activeWorkout.studioVersion;
+  let mainItems = exerciseCatalog.filter((item) => (!legacyActive || !item.addedInTrainingStudio) && item.phase === 'main'
     && (focus === 'gym'
       ? item.equipment === '健身房器械'
       : exerciseMatchesFocus(item, focus))
     && equipmentAvailable(item));
+  if (!mainItems.length && !legacyActive) {
+    mainItems = exerciseCatalog.filter((item) => item.phase === 'main' && exerciseMatchesFocus(item, focus)
+      && equipmentAvailable(item, 'bodyweight'));
+  }
+  if (focus === 'back' && state.trainingEquipment === 'gym' && !state.trainingVariant && duration <= 25) {
+    const featured = window.BackCoach.ids.map((id) => mainItems.find((exercise) => exercise.id === id)).filter(Boolean);
+    if (featured.length === window.BackCoach.ids.length) {
+      const prepMinutes = (warmup?.durationMin ?? 0) + (cooldown?.durationMin ?? 0);
+      plan.splice(warmup ? 1 : 0, 0, ...featured.map((exercise) => ({
+        id: exercise.id, durationMin: (duration - prepMinutes) / featured.length, round: 1
+      })));
+      return plan;
+    }
+  }
   const count = Math.max(2, Math.floor((duration - 6) / 4.5));
   for (let index = 0; index < count && mainItems.length; index += 1) {
     const offset = new Date().getDay() + (Number(state.trainingVariant) || 0);
@@ -562,11 +768,30 @@ function defaultTrainingPlan() {
 }
 
 function getTrainingPlan() {
-  const defaultPlan = defaultTrainingPlan();
-  if (!Array.isArray(state.trainingPlanItems) || state.trainingPlanItems.length !== defaultPlan.length) return defaultPlan;
+  const plan = state.trainingPlanItems;
+  const started = state.activeWorkout || state.exerciseLogs.some(log => log.sessionId === state.trainingSessionId);
   const validIds = new Set(exerciseCatalog.map((item) => item.id));
-  if (!state.trainingPlanItems.every((item) => validIds.has(item.id) && Number(item.durationMin) > 0)) return defaultPlan;
-  return state.trainingPlanItems;
+  const valid = Array.isArray(plan) && plan.length > 0 && plan.length <= 60
+    && plan.every(item => item && validIds.has(item.id) && Number(item.durationMin) >= 0.1 && Number(item.durationMin) <= 180);
+  if (valid && (started || (new Set(plan.map(item => item.id)).size === plan.length
+    && plan.every(item => Object.hasOwn(item, 'target'))))) return plan;
+  if (started) return legacyTrainingPlan();
+  return window.TrainingProgram.makePlan({
+    catalog: exerciseCatalog,
+    focus: state.trainingFocus,
+    equipment: state.trainingEquipment,
+    minutes: Number(state.trainingDuration) || 25,
+    variant: Number(state.trainingVariant) || 0,
+    getTarget: getExercisePrescription,
+    isAvailable: (exercise, equippedOnly = false) => equippedOnly
+      ? !equipmentAvailable(exercise, 'bodyweight') && equipmentAvailable(exercise)
+      : availableForTraining(exercise),
+    customTargets: state.backTargets
+  });
+}
+
+function availableForTraining(exercise) {
+  return equipmentAvailable(exercise) || (state.trainingEquipment === 'gym' && equipmentAvailable(exercise, 'bodyweight'));
 }
 
 function planSummary(plan = getTrainingPlan()) {
@@ -577,19 +802,50 @@ function planSummary(plan = getTrainingPlan()) {
     summary.low += estimate.low;
     summary.high += estimate.high;
     return summary;
-  }, { minutes: 0, low: 0, high: 0 });
+  }, { minutes: window.TrainingProgram.transitionMinutes(plan), low: 0, high: 0 });
 }
 
-function getExercisePrescription(exercise) {
+function getExercisePrescription(exercise, item) {
   const dose = String(exercise?.dose || '');
-  const setMatch = dose.match(/(\d+)\s*(?:[–-]\s*(\d+)\s*)?组/);
-  const repsMatch = dose.match(/[×x]\s*(?:每侧\s*)?(\d+)(?:\s*[–-]\s*\d+)?\s*次/i);
-  const timed = !setMatch && /(?:分钟|分|秒|公里|米)/.test(dose);
+  const setMatch = dose.match(/(\d+)\s*(?:[–-]\s*\d+\s*)?组/);
+  const effort = dose.match(/[×x]\s*(?:每侧\s*)?(\d+)(?:\s*[–-]\s*\d+)?\s*(次|秒)/i);
+  if (!setMatch || !effort) return { mode: 'duration' };
+  const mode = effort[2] === '秒' ? 'hold' : 'reps';
+  const canLogWeight = /健身房器械|哑铃/.test(exercise.equipment);
+  const custom = window.BackCoach.normalizeTarget(item?.target) || state.backTargets[exercise.id];
+  const target = { sets: Number(setMatch[1]), reps: Number(effort[1]), restSec: 60, weightKg: null, ...custom };
   return {
-    sets: Math.max(1, Math.min(12, setMatch ? Number(setMatch[1]) : 1)),
-    reps: repsMatch ? Math.max(1, Math.min(200, Number(repsMatch[1]))) : null,
-    timed
+    ...target, mode, canLogWeight,
+    reps: Math.min(mode === 'hold' ? 180 : 50, target.reps),
+    weightKg: canLogWeight ? target.weightKg : null,
+    perSide: /每侧/.test(dose),
+    loadHint: /哑铃/.test(exercise.equipment)
+      ? /每侧/.test(dose) ? '填写单侧哑铃重量，累计按左右两侧计算。' : '两手同时持哑铃时填写合计重量。'
+      : ''
   };
+}
+
+function trainingMainExercises(plan = getTrainingPlan()) {
+  const ids = new Set(plan.map((item) => item.id));
+  return [...ids].map((id) => exerciseCatalog.find((item) => item.id === id)).filter((item) => item?.phase === 'main');
+}
+
+function trainingPreviewExercises(plan, mainExercises = trainingMainExercises(plan)) {
+  if (mainExercises.length) return mainExercises;
+  const ids = new Set(plan.map((item) => item.id));
+  return [...ids].map((id) => exerciseCatalog.find((item) => item.id === id)).filter(Boolean);
+}
+
+function trainingDose(target) {
+  if (target.mode === 'duration') return '按实际时长记录';
+  return `${target.sets} 组 × ${target.reps} ${target.mode === 'hold' ? '秒' : target.perSide ? '次/侧' : '次'}`;
+}
+
+function plannedDose(exercise, item) {
+  const target = getExercisePrescription(exercise, item);
+  if (target.mode !== 'duration') return trainingDose(target);
+  if (item.id === 'run-walk-intervals') return window.TrainingProgram.runningDose(item.durationMin);
+  return `${roundToTenth(item.durationMin)} 分钟`;
 }
 
 function nextIncompleteExerciseIndex(plan = getTrainingPlan()) {
@@ -601,7 +857,7 @@ function nextIncompleteExerciseIndex(plan = getTrainingPlan()) {
 
 function previousExercisePerformance(exerciseId) {
   return state.exerciseLogs
-    .filter((log) => log.exerciseId === exerciseId && log.sessionId !== state.trainingSessionId && Array.isArray(log.sets) && log.sets.length)
+    .filter((log) => log.exerciseId === exerciseId && log.sessionId !== state.trainingSessionId && (log.sets?.length || log.actualDuration))
     .sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`))
     .at(-1) || null;
 }
@@ -619,6 +875,12 @@ function updateGuidedClock() {
   const dockElapsed = document.getElementById('guidedDockElapsed');
   if (elapsedNode) elapsedNode.textContent = formatClock(elapsed);
   if (dockElapsed) dockElapsed.textContent = formatClock(elapsed);
+  const actionClock = document.getElementById('guidedActionClock');
+  if (actionClock && active.actionClock?.started) {
+    actionClock.textContent = formatClock(Math.floor(workClockElapsed(active.actionClock) / 1000));
+  }
+  const workClock = document.getElementById('guidedWorkClock');
+  if (workClock && active.workClock?.started) workClock.textContent = formatClock(Math.floor(workClockElapsed(active.workClock) / 1000));
   if (active.restEndsAt && active.restEndsAt <= Date.now()) {
     active.restEndsAt = 0;
     persist();
@@ -639,6 +901,35 @@ function syncGuidedClock() {
   guidedClockInterval = setInterval(updateGuidedClock, 1000);
 }
 
+function renderBackSetDetails(moves) {
+  return moves.map((entry) => {
+    const target = window.BackCoach.normalizeTarget(entry.backTarget);
+    const volume = window.BackCoach.volumeSummary(entry.sets);
+    const actual = entry.actualDuration && entry.sets?.length ? ` · 实记 ${Number(entry.minutes)} 分钟` : '';
+    const goal = target ? `（计划 ${target.sets} 组 × ${target.reps} ${entry.sets?.some((set) => set.seconds != null) ? '秒' : entry.sets?.some((set) => set.perSide) ? '次/侧' : '次'}）` : '';
+    return `<li>${escapeHTML(entry.title)}${goal} · ${entry.sets?.length ? entry.sets.map(window.BackCoach.formatSet).join(' / ') : `${Number(entry.minutes)} 分钟${entry.actualDuration ? '实记' : '估算'}`}${volume ? ` · ${volume}` : ''}${actual}</li>`;
+  }).join('');
+}
+
+function renderBackReview(log) {
+  const moves = state.exerciseLogs.filter((entry) => entry.sessionId === log.sessionId && exerciseCatalog.some((item) => item.id === entry.exerciseId && item.phase === 'main'));
+  if (!moves.length) return '';
+  const strengths = moves.filter((entry) => entry.sets?.length);
+  const summary = strengths.length
+    ? strengths.map((entry) => `${escapeHTML(entry.title)} ${entry.sets.length} 组`).join('、')
+    : `已记录 ${moves.length} 个主训练动作`;
+  const next = {
+    easy: '下次可以先沿用本次安排，观察每组动作能否保持稳定。',
+    moderate: '下次先按同样的节奏练，留意最后几次能否保持动作质量。',
+    hard: '下次可以缩短训练，或减少负重和组数。'
+  }[log.effort];
+  const details = renderBackSetDetails(moves);
+  const areas = window.BackInsights.muscleBreakdown(moves);
+  return `<div class="coach-review"><strong>小拾训练回顾 · 根据本机记录</strong><p>${summary}。${next || ''}</p>${details ? `<ul>${details}</ul>` : ''}
+    ${areas.primary.length ? `<p>主练部位 · ${areas.primary.join('、')}</p>` : ''}
+    <div class="coach-review-actions"><button type="button" class="outline-button" data-back-consult>请小拾复盘并调整</button><button type="button" class="outline-button" data-back-new-session>开始新一轮</button></div></div>`;
+}
+
 function renderGuidedWorkout() {
   const host = document.getElementById('guidedSession');
   const dock = document.getElementById('guidedSessionDock');
@@ -651,7 +942,7 @@ function renderGuidedWorkout() {
     dock.hidden = true;
     dock.innerHTML = '';
     host.innerHTML = todayLog
-      ? `<div class="guided-session-finished"><span class="guided-kicker">SESSION SAVED</span><strong>今天的训练已记录</strong><small>${escapeHTML(todayLog.title)} · ${todayLog.minutes} 分钟动作计划 · ${todayLog.kcalLow}–${todayLog.kcalHigh} kcal 估算</small></div>`
+      ? `<div class="guided-session-finished"><span class="guided-kicker">SESSION SAVED</span><strong>今天的训练已记录</strong><small>${escapeHTML(todayLog.title)} · ${todayLog.minutes} 分钟动作计划 · ${todayLog.kcalLow}–${todayLog.kcalHigh} kcal 估算</small>${renderBackReview(todayLog)}</div>`
       : `<div class="guided-session-launch"><div><span class="guided-kicker">GUIDED WORKOUT</span><strong>按动作跟练，逐组留下记录。</strong><small>训练过程可随时暂停离开；完成的动作会同步到卡路里和周回顾。</small></div><button class="primary-button" type="button" data-guided-start>开始跟练 <span>↗</span></button></div>`;
     return;
   }
@@ -667,42 +958,48 @@ function renderGuidedWorkout() {
     return;
   }
 
-  if (index < 0) {
-    host.innerHTML = `<div class="guided-session-closeout"><div><span class="guided-kicker">WORKOUT COMPLETE</span><h3>这组动作完成了。</h3><p>跟练 ${formatClock(elapsed)} · 估算卡路里会继续按你的体重、动作和计划时长计算。选一个体感，保存到周回顾。</p></div><div class="effort-buttons"><button type="button" data-guided-effort="easy">比较轻松</button><button type="button" data-guided-effort="moderate">刚刚好</button><button type="button" data-guided-effort="hard">有点吃力</button></div></div>`;
+  if (index < 0 || active.closingEarly) {
+    host.innerHTML = `<div class="guided-session-closeout"><div><span class="guided-kicker">WORKOUT COMPLETE</span><h3>${active.closingEarly ? '保存已完成的训练' : '这组动作完成了。'}</h3><p>跟练 ${formatClock(elapsed)} · 选择体感，保存已确认的动作到进度。</p>${active.closingEarly ? '<button type="button" class="outline-button" data-guided-keep-going>返回继续训练</button>' : ''}</div><div class="effort-buttons"><button type="button" data-guided-effort="easy">比较轻松</button><button type="button" data-guided-effort="moderate">刚刚好</button><button type="button" data-guided-effort="hard">有点吃力</button></div></div>`;
     return;
   }
 
   const item = plan[index];
   const exercise = exerciseCatalog.find((entry) => entry.id === item?.id);
   if (!exercise) return;
-  const prescription = getExercisePrescription(exercise);
+  const prescription = getExercisePrescription(exercise, item);
   const recordedSets = active.setsByIndex?.[index] || [];
   const previous = previousExercisePerformance(exercise.id);
   const previousSets = previous?.sets || [];
-  const previousLast = previousSets.at(-1) || {};
-  const draft = active.drafts?.[index] || {};
-  const canLogWeight = /健身房器械|哑铃/.test(exercise.equipment);
-  const restLeft = Math.max(0, Math.ceil((Number(active.restEndsAt) - Date.now()) / 1000));
-  const setLabel = recordedSets.length >= prescription.sets ? '建议组数已完成' : `第 ${recordedSets.length + 1}/${prescription.sets} 组`;
-  const setChips = Array.from({ length: prescription.sets }, (_, setIndex) => {
-    const value = recordedSets[setIndex];
-    return `<span class="guided-set-chip ${value ? 'is-done' : ''}">${value ? `✓ ${setIndex + 1}组` : `${setIndex + 1}组`}${value?.reps ? ` · ${value.reps}次` : ''}${value?.weightKg ? ` · ${value.weightKg}kg` : ''}</span>`;
-  }).join('');
-  const strengthControls = !prescription.timed ? `<div class="guided-set-entry">
-      ${prescription.reps ? `<label>每组次数<input type="number" min="1" max="200" step="1" inputmode="numeric" value="${Number(draft.reps ?? prescription.reps)}" data-guided-draft="reps" data-guided-index="${index}" /></label>` : ''}
-      ${canLogWeight ? `<label>负重（kg）<input type="number" min="0" max="300" step="0.5" inputmode="decimal" placeholder="可留空" value="${draft.weightKg ?? (Number(previousLast.weightKg) || '')}" data-guided-draft="weightKg" data-guided-index="${index}" /></label>` : ''}
-      <label>组间休息<select data-guided-rest><option value="30" ${active.restDurationSec === 30 ? 'selected' : ''}>30秒</option><option value="45" ${active.restDurationSec === 45 ? 'selected' : ''}>45秒</option><option value="60" ${active.restDurationSec === 60 ? 'selected' : ''}>60秒</option><option value="90" ${active.restDurationSec === 90 ? 'selected' : ''}>90秒</option><option value="120" ${active.restDurationSec === 120 ? 'selected' : ''}>2分钟</option><option value="180" ${active.restDurationSec === 180 ? 'selected' : ''}>3分钟</option></select></label>
-    </div>
-    <div class="guided-set-progress">${setChips}</div>
-    <div class="guided-session-actions"><button class="outline-button" type="button" data-guided-set ${recordedSets.length >= prescription.sets || restLeft ? 'disabled' : ''}>${restLeft ? `休息中 · <span id="guidedRestClock">${formatClock(restLeft)}</span>` : `记录${setLabel}`}</button>${restLeft ? `<button class="text-button" type="button" data-guided-skip-rest>跳过休息</button>` : ''}${recordedSets.length >= prescription.sets ? `<button class="primary-button" type="button" data-guided-complete="${index}">完成此动作 <span>→</span></button>` : recordedSets.length ? `<button class="text-button" type="button" data-guided-complete-partial="${index}">按已记录组数结束</button>` : ''}</div>`
-    : `<div class="guided-timed-control"><span>本项计划 ${escapeHTML(String(item.durationMin))} 分钟 · ${escapeHTML(exercise.dose)}</span><button class="primary-button" type="button" data-guided-complete="${index}">完成动作并进入下一项 <span>→</span></button></div>`;
+  const restLeft = active.restPausedSec || Math.max(0, Math.ceil((Number(active.restEndsAt) - Date.now()) / 1000));
+  const workClock = active.workClock?.index === index ? active.workClock : null;
+  const hasSets = prescription.mode !== 'duration';
+  const actionClock = active.actionClock?.index === index ? active.actionClock : null;
+  const actualStrengthTime = `<div class="coach-duration-entry coach-strength-time">
+      <label>本动作实际用时（分钟，含组间休息）<input type="number" data-strength-minutes value="${actionClock?.manual ?? ''}" placeholder="可留空" min="0.1" max="180" step="any" inputmode="decimal"></label>
+      <strong class="coach-duration-clock" id="guidedActionClock">${formatClock(actionClock ? Math.floor(workClockElapsed(actionClock) / 1000) : 0)}</strong>
+      <button class="outline-button" type="button" data-action-clock>${actionClock?.started ? '暂停并填入时长' : actionClock?.elapsed ? '继续动作计时' : '开始动作计时'}</button>
+    </div>`;
+  const elapsedExerciseSeconds = workClock ? Math.floor(workClockElapsed(workClock) / 1000) : 0;
+  const controls = hasSets ? window.BackCoach.renderSets({
+    prescription, records: recordedSets, previousSets, index,
+    drafts: Array.from({ length: 12 }, (_, row) => active.backDrafts?.[`${index}:${row}`]
+      ?? (row === recordedSets.length ? active.drafts?.[index] : null)),
+    restLeft, restPaused: Boolean(active.restPausedSec), restSec: prescription.restSec,
+    holdClock: workClock, elapsedExerciseSeconds
+  }) : `<div class="coach-duration-entry">
+      <label>实际时长（分钟）<input type="number" data-actual-minutes value="${workClock?.manual ?? Number(item.durationMin)}" min="0.1" max="180" step="any" inputmode="decimal"></label>
+      <strong class="coach-duration-clock" id="guidedWorkClock">${formatClock(elapsedExerciseSeconds)}</strong>
+      <button class="outline-button" type="button" data-work-clock>${workClock?.started ? '暂停并填入时间' : workClock?.elapsed ? '继续计时' : '开始计时'}</button>
+      <button class="primary-button" type="button" data-guided-complete="${index}">记录时长，下一项 <span>→</span></button>
+    </div>`;
   const previousCopy = previous
-    ? `上次完成 ${previousSets.length} 组${previousLast.reps ? ` · ${previousLast.reps} 次` : ''}${previousLast.weightKg ? ` · ${previousLast.weightKg} kg` : ''}`
-    : '首次记录 · 下次会自动带入上次表现';
+    ? `上次训练 · ${previous.date} · ${hasSets ? `${previousSets.length} 组` : `${previous.minutes} 分钟`}`
+    : hasSets ? '首练 · 完成后可逐组回看' : `本项计划 ${item.durationMin} 分钟`;
   const completedSlots = new Set(state.exerciseLogs
     .filter((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId && Number.isInteger(Number(log.slotIndex)))
     .map((log) => Number(log.slotIndex)));
   const progressPercent = Math.round(completedSlots.size / Math.max(1, plan.length) * 100);
+  const hasHistoryToSave = completedSlots.size > 0 || recordedSets.length > 0;
   const progressItems = plan.map((planItem, stepIndex) => {
     const stepExercise = exerciseCatalog.find((entry) => entry.id === planItem.id);
     if (!stepExercise) return '';
@@ -710,11 +1007,14 @@ function renderGuidedWorkout() {
     const current = stepIndex === index;
     return `<li class="guided-progress-step ${done ? 'is-done' : ''} ${current ? 'is-current' : ''}" aria-label="第 ${stepIndex + 1} 项：${escapeHTML(stepExercise.name)}，${done ? '已完成' : current ? '当前动作' : '待完成'}"><b>${String(stepIndex + 1).padStart(2, '0')}</b><small>${escapeHTML(stepExercise.name)}</small></li>`;
   }).join('');
+  const motion = window.ExerciseIllustrations.render(exercise);
+  const muscleMap = window.BackInsights.renderMap(exercise);
   host.innerHTML = `<div class="guided-session-active">
     <div class="guided-session-bar"><div><span class="guided-dock-pulse" aria-hidden="true"></span><strong>跟练进行中</strong><small>第 ${index + 1} / ${plan.length} 项</small></div><div class="guided-session-clock"><span>已训练</span><strong id="guidedElapsed">${formatClock(elapsed)}</strong></div><button class="text-button" type="button" data-guided-minimize>收起</button></div>
+    ${hasHistoryToSave ? '<div class="guided-session-early"><button type="button" class="text-button" data-guided-end-early>提前保存</button></div>' : ''}
     <div class="guided-plan-progress"><div class="guided-plan-progress-heading"><span>本次动作进度</span><strong>${completedSlots.size} / ${plan.length} 项</strong></div><div class="guided-plan-progress-track" role="progressbar" aria-label="训练动作完成进度" aria-valuemin="0" aria-valuemax="${plan.length}" aria-valuenow="${completedSlots.size}"><i style="width:${progressPercent}%"></i></div><ol class="guided-plan-steps">${progressItems}</ol></div>
-    <div class="guided-current-exercise"><div class="guided-current-visual">${window.ExerciseIllustrations.render(exercise, 'compact')}</div><div class="guided-current-copy"><span class="guided-kicker">${escapeHTML(exercise.phase === 'warmup' ? 'WARM UP' : exercise.phase === 'cooldown' ? 'COOL DOWN' : 'TODAY’S MOVE')}</span><h3>${escapeHTML(exercise.name)}</h3><p>${escapeHTML(exercise.dose)} · ${escapeHTML(exercise.equipment)}</p><small>${escapeHTML(exercise.howTo)}</small><details class="training-details"><summary>动作安全提醒</summary><p>${escapeHTML(exercise.watchOut)}</p></details><div class="guided-previous">${escapeHTML(previousCopy)}</div></div></div>
-    ${strengthControls}<p class="guided-estimate-note">次数与负重用于训练回顾；卡路里仍按体重、动作和计划时长区间估算，不是设备实测。</p>
+    <div class="guided-current-exercise"><div class="guided-current-visual">${motion}</div><div class="guided-current-copy"><span class="guided-kicker">${escapeHTML(exercise.phase === 'warmup' ? 'WARM UP' : exercise.phase === 'cooldown' ? 'COOL DOWN' : 'TODAY’S MOVE')}</span><h3>${escapeHTML(exercise.name)}</h3><p>${escapeHTML(plannedDose(exercise, item))} · ${escapeHTML(exercise.equipment)}</p><small>${escapeHTML(exercise.howTo)}</small><details class="training-details"><summary>动作安全提醒</summary><p>${escapeHTML(exercise.watchOut)}</p></details>${muscleMap ? `<details class="coach-muscle-details"><summary>查看发力肌群</summary>${muscleMap}</details>` : ''}<div class="guided-previous">${escapeHTML(previousCopy)}</div></div></div>
+    ${hasSets ? actualStrengthTime : ''}${controls}<p class="guided-estimate-note">消耗按体重、动作强度区间和实际用时估算。力量训练未填写时长时，按计划和完成组数估算。</p>
   </div>`;
 }
 
@@ -723,10 +1023,18 @@ function formatDuration(minutes) {
   return Number.isInteger(value) ? `${value}` : `${Math.floor(value)}–${Math.ceil(value)}`;
 }
 
-function canReplaceExercise(item) {
-  const exercise = exerciseCatalog.find((entry) => entry.id === item.id);
-  return Boolean(exercise && exerciseCatalog.some((candidate) => candidate.id !== exercise.id
-    && candidate.phase === exercise.phase && exerciseMatchesFocus(candidate, state.trainingFocus) && equipmentAvailable(candidate)));
+function replacementFor(item, plan) {
+  const ids = window.TrainingProgram.alternativesFor(state.trainingFocus, item.id);
+  const candidate = ids.map(id => exerciseCatalog.find(exercise => exercise.id === id))
+    .find(exercise => exercise && availableForTraining(exercise) && !plan.some(slot => slot.id === exercise.id));
+  if (!candidate) return null;
+  const oldTarget = getExercisePrescription(exerciseCatalog.find(exercise => exercise.id === item.id), item);
+  const nextTarget = getExercisePrescription(candidate);
+  const sets = state.backTargets[candidate.id] ? nextTarget.sets : oldTarget.sets;
+  const restSec = state.backTargets[candidate.id] ? nextTarget.restSec : oldTarget.restSec;
+  const replacement = window.TrainingProgram.strengthSlot(candidate.id, { ...nextTarget, sets, restSec });
+  const next = plan.map(slot => slot === item ? replacement : slot);
+  return window.TrainingProgram.estimatedMinutes(next) <= Number(state.trainingDuration) + 1e-8 ? replacement : null;
 }
 
 const MEAL_GOAL_PRESENTATION = {
@@ -1113,21 +1421,26 @@ function renderExercises() {
   const doneCount = state.exerciseLogs.filter((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId).length;
   document.getElementById('sectionPlanLabel').textContent = `${getTodayName()} · ${focusName}日`;
   document.getElementById('workoutTitle').textContent = `${focusName}，按状态来`;
-  document.querySelector('.workout-category').textContent = `${focusName} · ${trainingEquipmentLabel()}`;
-  document.getElementById('workoutDescription').textContent = '动作放慢，留意呼吸。觉得吃力时，可以缩短一组或休息。';
+  document.querySelector('.workout-category').textContent = trainingEquipmentLabel();
   document.getElementById('workoutDuration').textContent = Math.round(summary.minutes);
   const todayMinutes = document.getElementById('todayMinutes');
   if (todayMinutes) todayMinutes.textContent = Math.round(summary.minutes);
-  document.querySelector('.workout-stamp').innerHTML = `${escapeHTML(focusName.slice(0, 4))}<br />TODAY`;
-  document.getElementById('exerciseList').innerHTML = plan.slice(0, 3).map((item, index) => {
-    const exercise = exerciseCatalog.find((entry) => entry.id === item.id);
-    if (!exercise) return '';
+  document.getElementById('exerciseList').innerHTML = trainingPreviewExercises(plan).slice(0, 2).map((exercise) => {
+    const item = plan.find((entry) => entry.id === exercise.id);
     const kcal = estimateExercise(exercise, item.durationMin);
-    return `<div class="exercise-item">
-      <span class="exercise-number">0${index + 1}</span>
-      <span class="exercise-name">${escapeHTML(exercise.name)}<small class="exercise-cue">${escapeHTML(exercise.dose)}</small></span>
-      <span class="exercise-reps">${kcal.low}–${kcal.high} kcal</span>
-    </div>`;
+    const dose = plannedDose(exercise, item);
+    const thumbnail = window.ExerciseIllustrations.renderThumbnail(exercise);
+    const muscles = window.BackInsights.muscleBreakdown([{ exerciseId: exercise.id }]).primary.slice(0, 2);
+    return `<button class="home-exercise-card" type="button" data-home-exercise="${escapeHTML(exercise.id)}">
+      <span class="home-exercise-art" aria-hidden="true">${thumbnail}</span>
+      <span class="home-exercise-body">
+        <strong>${escapeHTML(exercise.name)}</strong>
+        <span>${escapeHTML(dose)}</span>
+        <span>约 ${kcal.low}–${kcal.high} kcal <small>每项</small></span>
+        ${muscles.length ? `<span class="home-exercise-muscles" aria-label="主要发力肌群">${muscles.map((name) => `<span>${escapeHTML(name)}</span>`).join('')}</span>` : ''}
+        <span class="home-exercise-open">动作示范 <span aria-hidden="true">↗</span></span>
+      </span>
+    </button>`;
   }).join('');
   document.getElementById('todayKcal').textContent = `${summary.low}–${summary.high}`;
   const button = document.querySelector('.workout-footer [data-view-target="training"]');
@@ -1141,12 +1454,54 @@ function renderTrainingPlan() {
   document.getElementById('trainingFocus').value = state.trainingFocus;
   document.getElementById('trainingEquipment').value = state.trainingEquipment;
   document.getElementById('trainingDuration').value = String(state.trainingDuration);
+  const showcase = document.getElementById('backCoachShowcase');
+  const mainExercises = trainingMainExercises(plan);
+  window.BackCoach.showcase(trainingPreviewExercises(plan, mainExercises));
+  document.getElementById('trainingModeBadge').textContent = focusName;
   const guidedActive = state.activeWorkout?.sessionId === state.trainingSessionId;
+  const modeSwitch = document.getElementById('trainingModeSwitch');
+  if (!modeSwitch.children.length) {
+    const compactNames = { full: '全身', core: '核心', cardio: '有氧', running: '跑走', gym: '器械综合', recovery: '恢复' };
+    modeSwitch.replaceChildren(...Array.from(document.getElementById('trainingFocus').options, (option) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.trainingMode = option.value;
+      button.textContent = compactNames[option.value] || option.textContent;
+      button.setAttribute('aria-label', option.textContent);
+      return button;
+    }));
+  }
+  for (const button of modeSwitch.querySelectorAll('button')) {
+    button.disabled = guidedActive;
+    button.setAttribute('aria-pressed', String(button.dataset.trainingMode === state.trainingFocus));
+  }
+  const targetPanel = document.getElementById('backCoachTargets');
+  const strength = mainExercises.map((exercise) => ({
+    exercise, target: getExercisePrescription(exercise, plan.find(item => item.id === exercise.id))
+  }))
+    .filter(({ target }) => target.mode !== 'duration');
+  targetPanel.hidden = !strength.length;
+  showcase.querySelector('[data-back-config]').hidden = targetPanel.hidden;
+  if (strength.length) {
+    const history = Object.fromEntries(strength.map(({ exercise }) => [exercise.id, previousExercisePerformance(exercise.id)]));
+    const locked = Boolean(guidedActive || state.exerciseLogs.some((log) => log.sessionId === state.trainingSessionId));
+    document.getElementById('backCoachTargetForm').innerHTML = window.BackCoach.renderTargets(strength, history, locked);
+  }
   for (const control of ['trainingFocus', 'trainingEquipment', 'trainingDuration', 'regenerateTraining']) {
     document.getElementById(control).disabled = guidedActive;
   }
   document.getElementById('planKcal').textContent = `${summary.low}–${summary.high}`;
   document.getElementById('planMinutes').textContent = Math.round(summary.minutes);
+  const setCount = plan.reduce((total, item) => {
+    const exercise = exerciseCatalog.find(entry => entry.id === item.id);
+    return total + (getExercisePrescription(exercise, item).sets || 0);
+  }, 0);
+  const moveCount = mainExercises.length;
+  const minutes = roundToTenth(summary.minutes);
+  document.getElementById('trainingProgramSummary').textContent = [
+    `可用 ${state.trainingDuration} 分钟`, `计划约 ${minutes} 分钟`, `${moveCount} 个主训练动作`,
+    setCount ? `共 ${setCount} 组` : ''
+  ].filter(Boolean).join(' · ');
   document.getElementById('planWeight').textContent = formatNumber(state.profile.weight);
   document.getElementById('planFocusLabel').textContent = `${focusName} · ${trainingEquipmentLabel()}`;
   const goalType = normalizeGoalType(state.profile.goalType, PROFILE_GOAL_SCHEMA_VERSION);
@@ -1159,6 +1514,8 @@ function renderTrainingPlan() {
   const goalCueNode = document.getElementById('trainingGoalCue');
   if (goalCueNode) goalCueNode.textContent = goalCue;
   const todayLog = state.trainingLogs.find((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId && !log.demo);
+  showcase.querySelector('[data-coach-start] span').textContent = todayLog ? '查看训练回顾'
+    : guidedActive ? '继续跟练' : '进入跟练';
   const completed = state.exerciseLogs.filter((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId);
   const completedLow = completed.reduce((sum, log) => sum + Number(log.kcalLow || 0), 0);
   const completedHigh = completed.reduce((sum, log) => sum + Number(log.kcalHigh || 0), 0);
@@ -1168,24 +1525,27 @@ function renderTrainingPlan() {
       ? `跟练进行中：${completed.length}/${plan.length} 项完成；当前步骤与组记录已自动保存。`
     : completed.length
       ? `已完成 ${completed.length}/${plan.length} 项 · 今日打卡 ${completedLow}–${completedHigh} kcal；点击动作按钮可撤销。`
-      : '热身 → 主训练 → 放松；做完一个动作就点「完成动作」，消耗会记入今天。';
+      : '热身 → 主训练 → 放松。力量动作在同一张卡里逐组完成。';
   document.querySelectorAll('[data-effort]').forEach((button) => { button.disabled = Boolean(todayLog || guidedActive); });
   document.getElementById('trainingPlanList').innerHTML = plan.map((item, index) => {
     const exercise = exerciseCatalog.find((entry) => entry.id === item.id);
     if (!exercise) return '';
     const estimate = estimateExercise(exercise, item.durationMin);
     const phase = exercise.phase === 'warmup' ? '热身' : exercise.phase === 'cooldown' ? '放松' : '主训练';
+    const target = getExercisePrescription(exercise, item);
+    const dose = `${escapeHTML(plannedDose(exercise, item))}${target.sets > 1 ? ` · 组间休息 ${target.restSec} 秒` : ''}`;
     const doneLog = completed.find((log) => log.slotIndex === index);
     const guidedIndex = state.activeWorkout?.sessionId === state.trainingSessionId ? nextIncompleteExerciseIndex(plan) : -1;
     return `<article class="training-step-card ${guidedIndex === index ? 'is-guided-current' : ''}">
       <span class="training-step-index">${String(index + 1).padStart(2, '0')}</span>
       <div class="training-step-main"><div class="training-step-title"><h3>${escapeHTML(exercise.name)}</h3><span>${phase}${item.round > 1 ? ` · 第${item.round}轮` : ''}</span></div>
-        <p class="training-dose">${escapeHTML(exercise.dose)} <i>·</i> ${escapeHTML(exercise.equipment)}</p>
+        <p class="training-dose">${dose} <i>·</i> ${escapeHTML(exercise.equipment)}</p>
       </div>
       <div class="training-step-side"><div class="training-step-kcal"><strong>${estimate.low}–${estimate.high}</strong><small>kcal估算</small></div>
-        <label class="training-duration-control">时长 <input type="number" min="1" max="30" step="0.5" value="${Number(item.durationMin)}" data-plan-duration="${index}" aria-label="${escapeHTML(exercise.name)}训练时长，分钟" ${doneLog || guidedActive ? 'disabled' : ''} /> 分钟</label>
-        <button type="button" class="training-complete-button ${doneLog ? 'is-complete' : ''}" data-complete-exercise="${index}" aria-pressed="${Boolean(doneLog)}">${doneLog ? '✓ 已完成 · 撤销' : '完成动作'}</button>
-        ${!doneLog && !guidedActive && canReplaceExercise(item) ? `<button type="button" data-replace-index="${index}">换一个</button>` : ''}</div>
+        ${target.mode === 'duration' ? `<label class="training-duration-control">时长 <input type="number" min="0.1" max="180" step="any" value="${item.durationMin}" data-plan-duration="${index}" aria-label="${escapeHTML(exercise.name)}训练时长，分钟" ${doneLog || guidedActive ? 'disabled' : ''} /> 分钟</label>`
+          : `<small class="training-duration-control">约 ${roundToTenth(item.durationMin)} 分钟</small>`}
+        <button type="button" class="training-complete-button ${doneLog ? 'is-complete' : ''}" data-complete-exercise="${index}" ${guidedActive ? 'disabled' : ''} aria-pressed="${Boolean(doneLog)}">${doneLog ? '✓ 已完成 · 撤销' : '完成动作'}</button>
+        ${!doneLog && !guidedActive && replacementFor(item, plan) ? `<button type="button" data-replace-index="${index}">换一个</button>` : ''}</div>
       <div class="training-step-visual">${window.ExerciseIllustrations.render(exercise)}<p class="training-howto">${escapeHTML(exercise.howTo)}</p>
         <details class="training-details"><summary>动作提醒与替代动作</summary><p>${escapeHTML(exercise.watchOut)}</p><small>可替代为：${escapeHTML(exercise.alternative)}</small></details>
       </div>
@@ -1287,7 +1647,7 @@ function renderMealPicks() {
           <div class="home-sisu-meal-energy"><b>${Number(estimate.kcalLow)}–${Number(estimate.kcalHigh)} kcal</b><span>图片估算</span><strong>¥${price.toFixed(1)}</strong></div>
           <div class="meal-macros" aria-label="图片估算的碳水、蛋白质和脂肪">${macro('碳水', estimate.carbsG, 'carbs')}${macro('蛋白质', estimate.proteinG, 'protein')}${macro('脂肪', estimate.fatG, 'fat')}</div>
           <small class="home-sisu-meal-caveat">${titleMismatch ? `图片识别为「${escapeHTML(recognizedTitle)}」，请核对 · ` : ''}图片估算仅供参考，确认吃了再记录</small>
-          ${renderSisuMenuLogButton(item)}
+          <div class="meal-store-actions">${renderSisuMenuLogButton(item)}${renderDeliveryButton(item.storeName, item.campus)}</div>
         </div>
       </article>`;
     }).join('');
@@ -1319,6 +1679,35 @@ function renderMealPicks() {
     </article>`).join('');
 }
 
+function renderDeliveryButton(storeName, location = '') {
+  const name = cleanMenuText(storeName, 120);
+  if (!name) return '';
+  return `<button type="button" class="delivery-entry" data-delivery-store="${escapeHTML(name)}" data-delivery-location="${escapeHTML(cleanMenuText(location, 140))}" aria-label="查找${escapeHTML(name)}的外卖" aria-haspopup="dialog">找外卖 <span aria-hidden="true">↗</span></button>`;
+}
+
+function openDeliveryDialog(button) {
+  const dialog = document.getElementById('storeDeliveryDialog');
+  document.getElementById('storeDeliveryName').value = button.dataset.deliveryStore;
+  const location = document.getElementById('storeDeliveryLocation');
+  location.textContent = button.dataset.deliveryLocation;
+  location.hidden = !location.textContent;
+  document.getElementById('storeDeliveryStatus').textContent = '';
+  if (!dialog.open) dialog.showModal();
+}
+
+async function copyDeliveryStoreName() {
+  const input = document.getElementById('storeDeliveryName');
+  const status = document.getElementById('storeDeliveryStatus');
+  try {
+    await navigator.clipboard.writeText(input.value);
+    status.textContent = '已复制店名，可以在美团外卖粘贴搜索。';
+  } catch {
+    input.focus();
+    input.select();
+    status.textContent = '店名已选中，可复制后到美团外卖搜索。';
+  }
+}
+
 function renderCampusQrMenu() {
   const section = document.getElementById('campusMarketplaceMenu');
   const storeList = document.getElementById('campusMenuStoreList');
@@ -1329,6 +1718,7 @@ function renderCampusQrMenu() {
   const selectedSchool = String(state.profile.universityName || '').trim();
   const isSelectedCampus = isSisuSchoolName(selectedSchool);
   section.hidden = !isSelectedCampus;
+  document.getElementById('campusDeliveryShortcut').hidden = !isSelectedCampus;
   if (!isSelectedCampus) return;
 
   const searchInput = document.getElementById('campusMenuSearch');
@@ -1380,10 +1770,10 @@ function renderCampusQrMenu() {
     const goalSortedItems = sortSisuMenuItems(items, goal);
     items.splice(0, items.length, ...goalSortedItems);
     return { store, sourceItems, items };
-  }).filter(({ items }) => items.length);
+  }).filter(({ store, items }) => items.length || !query || store.name.toLocaleLowerCase('zh-CN').includes(query));
   const visibleItemCount = visibleStores.reduce((sum, entry) => sum + entry.items.length, 0);
   document.getElementById('campusMarketplaceMenuMeta').textContent = `${snapshot.storeCount} 家店 · ${allItems.length} 道已识别餐食 · 当前筛出 ${visibleItemCount} 道`;
-  if (!visibleItemCount) {
+  if (!visibleStores.length) {
     picksContainer.innerHTML = '';
     storeList.innerHTML = '<div class="campus-qr-menu-empty">没找到符合条件的菜单项。试试提高预算或清空关键词。</div>';
     return;
@@ -1398,12 +1788,12 @@ function renderCampusQrMenu() {
       <div class="campus-menu-picks-heading"><div><span class="card-index">TODAY'S CAMPUS PICKS</span><h3 id="campusMenuPicksHeading">${escapeHTML(goalLabel)} · 优先推荐</h3><p>${escapeHTML(goalBasis)} 排序基于图片估算，尚未核验。</p></div><span>按预算 ≤ ¥${campusMenuMaxPrice}</span></div>
       <div class="campus-menu-picks-grid">${recommended.map((item) => {
         const price = itemPrice(item);
-        return `<article class="campus-menu-pick">${sisuMealPhotoMarkup(item)}<div><small>${escapeHTML(item.storeName)}</small><strong>${escapeHTML(item.name)}</strong><span>截图观察价 ¥${price.toFixed(1)}</span>${renderSisuNutritionEstimate(item, { compact: true })}${renderSisuMenuLogButton(item)}</div></article>`;
+        return `<article class="campus-menu-pick">${sisuMealPhotoMarkup(item)}<div><small>${escapeHTML(item.storeName)}</small><strong>${escapeHTML(item.name)}</strong><span>截图观察价 ¥${price.toFixed(1)}</span>${renderSisuNutritionEstimate(item, { compact: true })}<div class="meal-store-actions">${renderSisuMenuLogButton(item)}${renderDeliveryButton(item.storeName, item.campus)}</div></div></article>`;
       }).join('')}</div>
     </section>` : '';
   picksContainer.innerHTML = recommendationHtml;
   storeList.innerHTML = visibleStores.map(({ store, sourceItems, items }) => {
-    const groupNote = `${sourceItems.length} 道截图目录 · 价格为截图观察，营养为图片估算待核对`;
+    const groupNote = `${sourceItems.length} 道菜单快照`;
     const cards = items.map((item) => {
       const photo = sisuMealPhotoMarkup(item)
         || '<span class="campus-qr-menu-photo-placeholder" aria-hidden="true">🍲</span>';
@@ -1422,8 +1812,44 @@ function renderCampusQrMenu() {
       </article>`;
     }).join('');
     const storeId = String(store.id || store.name);
-    return `<details class="campus-qr-menu-store" data-store-id="${escapeHTML(storeId)}" ${openStoreIds.has(storeId) ? 'open' : ''}><summary><span><strong>${escapeHTML(store.name)}</strong><small>${groupNote}</small></span><b>${items.length} 道</b></summary><div class="campus-qr-menu-grid">${cards}</div></details>`;
+    const contents = items.length ? `<div class="campus-qr-menu-grid">${cards}</div>`
+      : '<p class="campus-store-empty">当前筛选下没有匹配的餐品，可以从外卖入口查看店铺。</p>';
+    return `<div class="campus-store-shell">
+      <details class="campus-qr-menu-store" data-store-id="${escapeHTML(storeId)}" ${openStoreIds.has(storeId) ? 'open' : ''}><summary><span><strong>${escapeHTML(store.name)}</strong><small>${groupNote}</small></span><b>${items.length} 道</b></summary>${contents}</details>
+      ${renderDeliveryButton(store.name, store.campus)}
+    </div>`;
   }).join('');
+}
+
+function diningIllustration(name) {
+  const particular = [
+    [/豆腐.*菌菇|豆腐.*蘑菇/, '02-tofu-mushroom.png'],
+    [/番茄鸡蛋.*面/, '03-tomato-egg-noodles.png'],
+    [/酸奶.*水果|水果.*酸奶/, '04-fruit-yogurt.png'],
+    [/鸡.*谷物/, '01-chicken-grain.png']
+  ].find(([pattern]) => pattern.test(name));
+  return particular ? `./assets/video-meals/${particular[1]}` : mealCategoryPhoto(name);
+}
+
+function renderDiningCampusCard(item) {
+  const price = sisuMenuObservedPrice(item);
+  const estimate = sisuMenuNutritionEstimate(item);
+  const nutrients = [
+    ['碳水', estimate.carbsG, 'carbs'], ['蛋白质', estimate.proteinG, 'protein'], ['脂肪', estimate.fatG, 'fat']
+  ];
+  const image = sisuMealPhotoMarkup(item);
+  const photoNote = sisuMenuImagePath(item) ? '<span class="dining-meal-photo-note" hidden></span>' :
+    `<span class="dining-meal-photo-note">${image ? '菜型示意' : '暂无照片'}</span>`;
+  return `<article class="dining-meal-card">
+    <div class="dining-meal-art">${image}${photoNote}</div>
+    <div class="dining-meal-body">
+      <h3>${escapeHTML(item.name)}</h3><p class="dining-meal-store">${escapeHTML(item.storeName)}</p>
+      <p class="dining-meal-energy"><strong>${Number(estimate.kcalLow)}–${Number(estimate.kcalHigh)} kcal</strong> <span>估算</span></p>
+      <div class="dining-meal-macros">${nutrients.map(([label, value, kind]) => `<span class="${kind}"><small>${label}</small><strong>${Math.round(Number(value))}<small> g</small></strong></span>`).join('')}</div>
+      <div class="dining-meal-footer"><span><strong>¥${Number(price).toFixed(1)}</strong><small>快照价</small></span><div class="meal-store-actions">${renderSisuMenuLogButton(item)}${renderDeliveryButton(item.storeName, item.campus)}</div></div>
+      <details class="dining-meal-evidence"><summary>估算依据</summary>${renderSisuNutritionEstimate(item, { compact: true })}</details>
+    </div>
+  </article>`;
 }
 
 function renderFoodGrid() {
@@ -1432,15 +1858,12 @@ function renderFoodGrid() {
     const budget = state.foodBudget || state.profile.budget || 22;
     const picks = sisuMenuCandidates({ budget, search: state.foodSearch, limit: 6 });
     const { label: goalLabel, basis: goalBasis } = currentMealGoalPresentation();
-    const estimatedCount = (sisuMenuCatalog.items || []).filter(isSisuMenuRecommendable).length;
-    document.getElementById('foodResultCount').textContent = `${estimatedCount} 道可进入推荐的餐食 · 当前预算筛出 ${picks.length}${picks.length === 6 ? '+' : ''} 道`;
-    document.getElementById('foodRecommendationBasis').textContent = `已切换为上外松江校区菜单快照。当前目标：${goalLabel}；${goalBasis}预算 ≤¥${budget}。排序参考图片估算的热量与三大营养素；点击“记录已吃”后按估算一份计入今日摄入，份量和做法仍需核对。`;
+    document.getElementById('foodResultCount').textContent = `当前展示 ${picks.length} 道`;
+    document.getElementById('foodRecommendationBasis').textContent = `上外松江校区菜单快照 · ${goalLabel} · 预算 ≤ ¥${budget}。${goalBasis}`;
     const grid = document.getElementById('foodGrid');
     grid.classList.add('food-grid-sisu');
-    grid.innerHTML = picks.length ? picks.map((item) => {
-      const price = sisuMenuObservedPrice(item);
-      return `<article class="campus-menu-pick campus-menu-main-pick">${sisuMealPhotoMarkup(item)}<div><small>${escapeHTML(item.storeName)}</small><strong>${escapeHTML(item.name)}</strong><span>截图观察价 ¥${price.toFixed(1)}</span>${renderSisuNutritionEstimate(item, { compact: true })}${renderSisuMenuLogButton(item)}</div></article>`;
-    }).join('') : '<div class="food-empty">当前预算或搜索词下没有上外菜单项。可以调高预算、清空搜索，或切换到校外场景。</div>';
+    grid.innerHTML = picks.length ? picks.map(renderDiningCampusCard).join('')
+      : '<div class="food-empty">当前预算或搜索词下没有上外菜单项。可以调高预算、清空搜索，或切换到校外场景。</div>';
     document.querySelectorAll('[data-scene]').forEach((button) => button.classList.toggle('selected', button.dataset.scene === state.foodSceneFilter));
     const budgetSelect = document.getElementById('foodBudget');
     ensureSelectOption(budgetSelect, state.foodBudget || 22);
@@ -1466,11 +1889,11 @@ function renderFoodGrid() {
     ? `当前校区候选含 ${localCount} 条团队复核餐品；其余是通用演示估算。`
     : '当前校区没有达到复核门槛的餐品；以下是通用演示搭配，不代表该校区菜单。';
   document.getElementById('foodRecommendationBasis').textContent = `${sourceNote}筛选：${appliedRules.join(' · ')}。${sortRule}样例值仅供比较，实际份量和配方可能不同。只有来源、采集日期和营养字段齐全且30天内的数据会进入本地餐品推荐。`;
-  const renderCards = (foods, offset = 0) => foods.map((food, localIndex) => {
-    const index = offset + localIndex;
+  const renderCards = (foods) => foods.map((food) => {
+    const art = mealPhotoTemplate({ name: food.name, illustration: diningIllustration(food.name) });
     return `<article class="food-card">
-      <div class="food-card-art" style="--food-art-bg:${food.color}">
-        <span class="food-source-label">${escapeHTML(food.source)}</span><span class="food-emoji">${food.emoji}</span><span class="food-art-tag">PICK ${String(index + 1).padStart(2, '0')}</span>
+      <div class="food-card-art${art ? ' dining-has-art' : ''}" style="--food-art-bg:${food.color}">
+        ${art || `<span class="food-emoji" aria-hidden="true">${food.emoji}</span>`}<span class="food-source-label">${art ? '菜型示意' : escapeHTML(food.source)}</span>
       </div>
       <div class="food-card-body">
         <div class="food-card-title-row"><h3 class="food-card-title">${escapeHTML(food.name)}</h3><span class="food-scene">${escapeHTML(food.sceneName)}</span></div>
@@ -1484,7 +1907,7 @@ function renderFoodGrid() {
     </article>`;
   }).join('');
   const moreSection = moreOptions.length
-    ? `<details class="food-more-options"><summary><strong>查看更多餐食</strong><span>再看 ${moreOptions.length} 个选项</span></summary><div class="food-more-grid">${renderCards(moreOptions, firstBatch.length)}</div></details>`
+    ? `<details class="food-more-options"><summary><strong>查看更多餐食</strong><span>再看 ${moreOptions.length} 个选项</span></summary><div class="food-more-grid">${renderCards(moreOptions)}</div></details>`
     : '';
   document.getElementById('foodGrid').innerHTML = options.length
     ? `${renderCards(firstBatch)}${moreSection}`
@@ -1839,7 +2262,7 @@ function renderNearbyPlaces(places) {
       ? `${Math.max(0, Math.round(Number(place.distance_m)))} 米`
       : `${(Number(place.distance_m) / 1000).toFixed(1)} 公里`;
     const placeDetail = [place.category, place.address].filter(Boolean).map(escapeHTML).join(' · ');
-    return `<article class="nearby-place"><div class="nearby-place-main"><strong>${escapeHTML(place.name)}</strong><small>${placeDetail}</small></div><span class="nearby-place-distance">约 ${distance}</span><a class="nearby-place-link" href="${mapUrl}" target="_blank" rel="noopener">地图查看 ↗</a></article>`;
+    return `<article class="nearby-place"><div class="nearby-place-main"><strong>${escapeHTML(place.name)}</strong><small>${placeDetail}</small></div><span class="nearby-place-distance">约 ${distance}</span><div class="nearby-place-actions"><a class="nearby-place-link" href="${mapUrl}" target="_blank" rel="noopener">地图查看 ↗</a>${renderDeliveryButton(place.name, place.address)}</div></article>`;
   }).join('');
 }
 
@@ -2069,8 +2492,11 @@ function renderTrainingLogs(logs = state.trainingLogs) {
     const label = log.date === dateKey(new Date()) ? '今天' : `${DAY_NAMES[date.getDay()]} · ${date.getMonth() + 1}/${date.getDate()}`;
     const effort = { easy: '比较轻松', moderate: '刚刚好', hard: '有点吃力', in_progress: '动作逐项打卡' }[log.effort] || '演示记录';
     const elapsed = Number(log.sessionElapsedSeconds) > 0 ? ` · 跟练 ${formatClock(log.sessionElapsedSeconds)}` : '';
-    const setCount = (log.exerciseLogIds || []).reduce((total, id) => total + Number(state.exerciseLogs.find((entry) => entry.id === id)?.sets?.length || 0), 0);
-    return `<div class="training-log-entry"><span class="training-log-date">${label}</span><div><strong>${escapeHTML(log.title)}</strong><small>${log.minutes} 分钟动作计划${setCount ? ` · ${setCount} 组记录` : ''}${elapsed} · ${effort}${log.demo ? ' · 样例' : ''}</small></div><b>${Number(log.kcalLow)}–${Number(log.kcalHigh)} kcal</b></div>`;
+    const actionIds = new Set(log.exerciseLogIds || []);
+    const actionLogs = state.exerciseLogs.filter((entry) => actionIds.has(entry.id));
+    const setCount = actionLogs.reduce((total, entry) => total + Number(entry.sets?.length || 0), 0);
+    const backDetails = renderBackSetDetails(actionLogs.filter((entry) => exerciseCatalog.some((item) => item.id === entry.exerciseId && item.phase === 'main')));
+    return `<div class="training-log-entry"><span class="training-log-date">${label}</span><div><strong>${escapeHTML(log.title)}</strong><small>${log.minutes} 分钟动作计划${setCount ? ` · ${setCount} 组记录` : ''}${elapsed} · ${effort}${log.demo ? ' · 样例' : ''}</small></div><b>${Number(log.kcalLow)}–${Number(log.kcalHigh)} kcal</b>${backDetails ? `<details class="coach-log-details"><summary>查看逐组记录</summary><ul>${backDetails}</ul></details>` : ''}</div>`;
   }).join('');
 }
 
@@ -2130,6 +2556,7 @@ function renderProfile() {
   document.getElementById('sceneSelect').value = state.scene;
   document.getElementById('profileName').value = state.profile.name;
   document.getElementById('profileUniversity').value = state.profile.universityName || currentCampus?.school || '';
+  resetCommunityCityDraft(document.getElementById('profileForm'), state.profile.communityCity);
   refreshCampusSuggestions(document.getElementById('profileUniversity'));
   document.getElementById('profileGoalType').value = normalizeGoalType(state.profile.goalType, PROFILE_GOAL_SCHEMA_VERSION);
   document.getElementById('profileWeight').value = state.profile.weight;
@@ -2154,6 +2581,7 @@ function renderAll() {
   renderMealPicks();
   renderFoodGrid();
   renderCampusQrMenu();
+  refreshCommunity();
   renderSourcedFoodLibrary();
   renderSourcedRecipeBuilder();
   renderNutritionDashboard();
@@ -2177,19 +2605,25 @@ function setPhotoStatus(message, isError = false) {
   status.classList.toggle('is-error', isError);
 }
 
+function aiProviderLabel(provider = assistantTextProvider) {
+  if (provider === 'openai') return 'OpenAI';
+  if (provider === 'deepseek') return 'DeepSeek';
+  return '千问';
+}
+
 function setAgentModeStatus(mode) {
   const badge = document.getElementById('agentModeBadge');
   const label = document.getElementById('agentModeLabel');
   if (!badge || !label) return;
   const states = {
     checking: ['检查中…', '正在读取本地接口配置。'],
-    direct_configured: ['模型已接入', `服务配置了${assistantTextProvider === 'deepseek' ? 'DeepSeek' : '千问'}文本模型；这不代表本次请求已成功，实际来源以执行记录为准。`],
-    request_failed: ['模型调用失败', `${assistantTextProvider === 'deepseek' ? 'DeepSeek' : '文本模型'}已配置，但本次请求失败；本次计划由本机规则继续生成。请查看下方执行记录。`],
+    direct_configured: ['模型已接入', `服务配置了${aiProviderLabel()}文本模型；这不代表本次请求已成功，实际来源以执行记录为准。`],
+    request_failed: ['模型调用失败', `${aiProviderLabel()}已配置，但本次请求失败；本次计划由本机规则继续生成。请查看下方执行记录。`],
     proxy_configured: ['代理待验', '检测到兼容服务代理；代理配置不代表模型可达，实际来源以执行记录为准。'],
     local_fallback: ['本地兜底', '当前服务没有模型直连或代理配置，计划由本地规则完成。'],
     local_demo: ['本地演示', '本地演示模式已开启；计划请求不会发送到 AI 服务。'],
     requesting: ['请求中…', '正在请求计划条件；完成后会显示本次实际来源。'],
-    function_call_success: ['模型理解成功', `本次由${assistantTextProvider === 'deepseek' ? 'DeepSeek' : '千问'}返回受限计划字段，并经本地校验。`],
+    function_call_success: ['模型理解成功', `本次由${aiProviderLabel()}返回受限计划字段，并经本地校验。`],
     chat_json_success: ['模型提取成功', '本次兼容接口返回结构化条件并通过本地校验；不是原生函数调用。'],
     unknown: ['状态未知', '无法读取服务模式；请以本次执行步骤显示的实际来源为准。']
   };
@@ -2221,22 +2655,24 @@ async function checkPhotoService() {
       throw new Error('旧版本地服务');
     }
     const status = await response.json();
-    assistantTextProvider = status.text_provider || 'deepseek';
+    assistantTextProvider = status.text_provider || 'openai';
     const textApiConfigured = typeof status.text_api_configured === 'boolean' ? status.text_api_configured : status.api_key_configured;
     const visionApiConfigured = typeof status.vision_api_key_configured === 'boolean' ? status.vision_api_key_configured : status.api_key_configured;
     agentServiceMode = textApiConfigured ? 'direct_configured' : status.ai_proxy_configured ? 'proxy_configured' : 'local_fallback';
     if (!localDemoMode) setAgentModeStatus(agentServiceMode);
+    const configLink = document.getElementById('photoConfigLink');
+    if (configLink) configLink.hidden = Boolean(visionApiConfigured || status.ai_proxy_configured);
     if (selectedMealImage) return;
     if (!visionApiConfigured && !status.ai_proxy_configured) {
-      setPhotoStatus('识别服务未配置 DeepSeek API Key。请在电脑启动服务的终端配置后重启。', true);
+      setPhotoStatus('尚未连接 OpenAI API。点击下方按钮，在本机安全配置 Key。', true);
       return;
     }
-    const connection = visionApiConfigured ? '已配置' : '经本机代理转发';
-    setPhotoStatus(`识别服务${connection}（${status.vision_model || '图像模型'}）。选照片后可开始估算；结果仍需核对。`);
+    const connection = visionApiConfigured ? `已连接 ${aiProviderLabel(status.vision_provider)}` : '经本机代理转发';
+    setPhotoStatus(`${connection} · ${status.vision_model || '图像模型'}。照片仅在点击估算后发送；识别结果请核对。`);
   } catch {
     agentServiceMode = 'unknown';
     if (!localDemoMode) setAgentModeStatus('unknown');
-    if (!selectedMealImage) setPhotoStatus('无法确认本地识别服务。请从电脑提供的局域网网址打开，并重启最新版 run_server.py。', true);
+    if (!selectedMealImage) setPhotoStatus('无法连接本机 AI 服务。请确认 8898 服务已启动，再刷新页面。', true);
   }
 }
 
@@ -2268,7 +2704,7 @@ async function compressMealPhoto(file) {
 
   let blob;
   try {
-    // DeepSeek scales images above roughly 1300x1300 internally; retain detail without sending full phone originals.
+    // Resize phone originals before uploading; retain enough detail while keeping requests compact.
     const width = image.width || image.naturalWidth;
     const height = image.height || image.naturalHeight;
     const scale = Math.min(1, 1280 / Math.max(width, height));
@@ -2572,6 +3008,12 @@ function syncManualExerciseEntry() {
   }
 }
 
+function energyRangeLabel(low, high) {
+  const min = Math.round(Number(low) || 0);
+  const max = Math.round(Number(high) || 0);
+  return min === max ? String(min) : `${min}–${max}`;
+}
+
 function renderCaloriesDashboard() {
   const root = document.getElementById('calorieDashboard');
   if (!root) return;
@@ -2579,34 +3021,53 @@ function renderCaloriesDashboard() {
   const exercise = getTodayExerciseSummary();
   const targets = getNutritionTargets();
   const resting = estimateRestingEnergy(state.profile);
-  const intake = nutrition.logs.length ? `${Math.round(nutrition.kcalLow)}–${Math.round(nutrition.kcalHigh)}` : '—';
-  const burn = exercise.low === exercise.high ? `${exercise.low}` : `${exercise.low}–${exercise.high}`;
-  const subtotal = resting === null ? '—' : `${resting + exercise.low}–${resting + exercise.high}`;
-  const targetPercent = Math.min(100, Math.max(0, (nutrition.kcal / Math.max(1, targets.energy)) * 100));
+  const hasMeals = nutrition.logs.length > 0;
+  const intake = hasMeals ? energyRangeLabel(nutrition.kcalLow, nutrition.kcalHigh) : '—';
+  const burn = energyRangeLabel(exercise.low, exercise.high);
+  const subtotal = resting === null ? '—' : `${energyRangeLabel(resting + exercise.low, resting + exercise.high)} kcal`;
+  const lowPercent = Math.max(0, nutrition.kcalLow / targets.energy * 100);
+  const highPercent = Math.max(lowPercent, nutrition.kcalHigh / targets.energy * 100);
+  const lowArc = Math.min(100, lowPercent);
+  const highArc = Math.min(100, highPercent);
+  const percentLabel = hasMeals ? `${energyRangeLabel(lowPercent, highPercent)}%` : '—';
+  const ring = document.getElementById('calorieIntakeRing');
+  ring.dataset.empty = String(!hasMeals);
+  ring.style.setProperty('--intake-low', `${lowArc.toFixed(2)}%`);
+  ring.style.setProperty('--intake-high', `${highArc.toFixed(2)}%`);
+  document.getElementById('calorieIntakePercent').textContent = percentLabel;
+  document.getElementById('calorieIntakeAccessible').textContent = hasMeals ? `已记录摄入约占每日参考的 ${percentLabel}。` : '';
+  document.getElementById('calorieRingLegend').hidden = highArc <= lowArc;
+  document.getElementById('calorieIntakeDetail').textContent = hasMeals ? `已记录 ${nutrition.logs.length} 条餐食` : '今天还没有餐食记录';
+  document.getElementById('todayMealCount').textContent = String(nutrition.logs.length);
+  document.getElementById('todayActionCount').textContent = String(exercise.actionLogs.length);
   document.getElementById('calorieTodayLabel').textContent = formatToday();
   document.getElementById('calorieIntakeValue').textContent = intake;
-  document.getElementById('calorieIntakeTarget').textContent = `${Math.round(nutrition.kcal)} / ${targets.energy} kcal`;
-  document.getElementById('calorieIntakeProgress').style.width = `${targetPercent.toFixed(1)}%`;
+  document.getElementById('calorieIntakeTarget').textContent = `每日参考 ${targets.energy} kcal`;
+  document.getElementById('calorieIntakeSource').textContent = targets.autoEnergy ? '个人资料估算' : state.energyMode === 'manual' ? '手动设置' : '演示参考值';
   document.getElementById('calorieBurnValue').textContent = exercise.low || exercise.high ? burn : '—';
   const burnDetails = [];
   if (exercise.actionLogs.length) burnDetails.push(`${exercise.actionLogs.length} 个动作 · ${exercise.minutes} 分钟`);
   else if (exercise.minutes) burnDetails.push(`${exercise.sessions} 组训练 · ${exercise.minutes} 分钟`);
   if (exercise.manual) burnDetails.push(`其他运动 ${exercise.manual} kcal`);
-  document.getElementById('calorieBurnDetail').textContent = burnDetails.join(' · ') || '完成一个训练动作后自动汇总';
+  document.getElementById('calorieBurnDetail').textContent = burnDetails.join(' · ') || '今天还没有运动记录';
   document.getElementById('calorieRestingValue').textContent = resting === null ? '—' : `${resting} kcal`;
   document.getElementById('calorieRestingDetail').textContent = resting === null ? '补齐年龄、身高、体重和公式类别后估算' : 'Mifflin–St Jeor 静息能量估算';
-  document.getElementById('calorieSubtotalValue').textContent = `${subtotal} kcal`;
-  document.getElementById('calorieMacroSummary').textContent = nutrition.logs.length
-    ? `碳水 ${nutrition.carbs.toFixed(1)} g · 蛋白质 ${nutrition.protein.toFixed(1)} g · 脂肪 ${nutrition.fat.toFixed(1)} g`
-    : '记入餐食后显示碳水、蛋白质和脂肪合计';
+  document.getElementById('calorieSubtotalValue').textContent = subtotal;
 
-  const meals = nutrition.logs.slice().reverse().map((log) => `<li><span><strong>${escapeHTML(log.title || '餐食')}</strong><small>${escapeHTML(log.time || '')} · ${escapeHTML(log.source || '摄入记录')}</small></span><b>${Math.round(Number(log.totalKcalLow) || 0)}–${Math.round(Number(log.totalKcalHigh) || 0)} kcal</b></li>`).join('');
-  document.getElementById('calorieIntakeLog').innerHTML = meals || '<li class="calorie-empty">今天还没有摄入记录；在「吃点好」拍照估算、选餐或配食材后记入。</li>';
-  const actionRows = exercise.actionLogs.slice().reverse().map((log) => `<li><span><strong>${escapeHTML(log.title)}</strong><small>${escapeHTML(log.time || '')} · ${Math.round(Number(log.minutes) || 0)} 分钟 · ${escapeHTML(TRAINING_FOCUS_LABELS[log.focus] || '训练')}</small></span><b>${Math.round(Number(log.kcalLow) || 0)}–${Math.round(Number(log.kcalHigh) || 0)} kcal</b></li>`);
+  const meals = nutrition.logs.slice().reverse().map((log) => `<li><span><strong>${escapeHTML(log.title || '餐食')}</strong><small>${[log.time, log.source || '摄入记录'].filter(Boolean).map(escapeHTML).join(' · ')}</small></span><b>${energyRangeLabel(log.totalKcalLow, log.totalKcalHigh)} kcal</b></li>`).join('');
+  document.getElementById('calorieIntakeLog').innerHTML = meals || '<li class="calorie-empty">今天还没有摄入记录。去「吃饭」记下一餐，就会显示在这里。</li>';
+  document.getElementById('calorieMealRecordCount').textContent = `${nutrition.logs.length} 条`;
+  const actionRows = exercise.actionLogs.slice().reverse().map((log) => {
+    const volume = window.BackCoach.volumeSummary(log.sets);
+    const duration = `${log.actualDuration ? '实记' : '估算'} ${(Math.round(Number(log.minutes) * 10) || 0) / 10} 分钟`;
+    const basis = [duration, volume].filter(Boolean).join(' · ');
+    return `<li><span><strong>${escapeHTML(log.title)}</strong><small>${escapeHTML([log.time, basis].filter(Boolean).join(' · '))}</small></span><b>${energyRangeLabel(log.kcalLow, log.kcalHigh)} kcal</b></li>`;
+  });
   const legacy = state.trainingLogs.filter((log) => log.date === dateKey(new Date()) && !log.demo && !Array.isArray(log.exerciseLogIds));
-  legacy.forEach((log) => actionRows.push(`<li><span><strong>${escapeHTML(log.title || '运动记录')}</strong><small>${Math.round(Number(log.minutes) || 0)} 分钟 · 历史训练记录</small></span><b>${Math.round(Number(log.kcalLow) || 0)}–${Math.round(Number(log.kcalHigh) || 0)} kcal</b></li>`));
+  legacy.forEach((log) => actionRows.push(`<li><span><strong>${escapeHTML(log.title || '运动记录')}</strong><small>${Math.round(Number(log.minutes) || 0)} 分钟 · 历史训练记录</small></span><b>${energyRangeLabel(log.kcalLow, log.kcalHigh)} kcal</b></li>`));
   if (exercise.manual) actionRows.push(`<li><span><strong>其他运动</strong><small>手动补记</small></span><b>${exercise.manual} kcal</b></li>`);
   document.getElementById('calorieBurnLog').innerHTML = actionRows.join('') || '<li class="calorie-empty">今天还没有运动消耗记录。</li>';
+  document.getElementById('calorieMotionRecordCount').textContent = `${actionRows.length} 条`;
 }
 
 function nutritionRangeStatus(actual, target) {
@@ -2652,11 +3113,18 @@ function renderNutritionDashboard() {
     { key: 'fat', label: '脂肪', unit: 'g', actual: totals.fat, ...targets.fat }
   ];
   comparison.innerHTML = rows.map((row) => {
-    const percent = Math.min(100, Math.max(0, row.actual / Math.max(1, row.mid) * 100));
+    const scale = Math.max(1, row.high * 1.12, row.actual * 1.07);
+    const scalePercent = (value) => `${(Math.max(0, value) / scale * 100).toFixed(2)}%`;
     const status = nutritionRangeStatus(row.actual, row);
     const rangeLabel = row.rangeLabel || `${Math.round(row.low)}–${Math.round(row.high)} g`;
     const actualLabel = hasLogs ? `${row.actual.toFixed(1)} <small>${row.unit}</small>` : '<small>未记录</small>';
-    return `<article class="nutrition-meter nutrition-meter-${row.key}"><div class="nutrition-meter-top"><div><strong>${row.label}</strong><small>建议 ${rangeLabel}</small></div><b>${actualLabel}</b></div><div class="nutrition-meter-track" role="meter" aria-label="${row.label}实际摄入" aria-valuemin="0" aria-valuemax="${Math.round(row.high)}" aria-valuenow="${Math.round(row.actual)}"><span style="width:${percent.toFixed(1)}%"></span></div><div class="nutrition-meter-foot"><span>${hasLogs ? '实际记录' : '暂无记录'}</span><span>${hasLogs ? status : '记入餐食后开始比较'}</span></div></article>`;
+    return `<article class="nutrition-meter nutrition-meter-${row.key}">
+      <div class="nutrition-meter-top"><div><strong>${row.label}</strong><small>参考 ${rangeLabel}</small></div><b>${actualLabel}</b></div>
+      <div class="energy-range-track" aria-hidden="true" style="--range-start:${scalePercent(row.low)}; --range-width:${scalePercent(row.high - row.low)}; --range-actual:${scalePercent(row.actual)}">
+        <i class="energy-range-band"></i>${hasLogs ? '<i class="energy-range-fill"></i><i class="energy-range-dot"></i>' : ''}
+      </div>
+      <p class="energy-range-status">${hasLogs ? status : '记录餐食后显示当前位置'}</p>
+    </article>`;
   }).join('');
 
   const targetWeight = Number(state.profile.target);
@@ -2673,9 +3141,11 @@ function renderNutritionDashboard() {
       : totals.protein > targets.protein.high
         ? '目前记录的蛋白质已高于当前参考区间；样例估值不等于吸收量，不需要为了目标刻意继续增加。'
         : '目前记录的蛋白质已达到当前参考区间下限；继续结合多样食物和实际份量记录。';
-  const energyLabel = targets.autoEnergy ? '估算的维持能量' : '你设置的能量';
+  const energyLabel = targets.autoEnergy ? '估算的维持能量' : state.energyMode === 'manual' ? '手动参考值' : '演示参考值';
+  const energyRelation = totals.kcalHigh < targets.energy ? '估算区间低于参考值'
+    : totals.kcalLow > targets.energy ? '估算区间高于参考值' : '参考值落在估算区间内';
   const energyStatus = totals.logs.length
-    ? `今日记录约 ${Math.round(totals.kcalLow)}–${Math.round(totals.kcalHigh)} kcal；对照${energyLabel} ${targets.energy} kcal，${totals.kcal < targets.energy ? '当前记录低于参考值，后续按饥饿感和日常安排正常进餐' : '当前记录已达到或超过参考值，可继续关注餐食搭配与份量'}。`
+    ? `今日已记录摄入约 ${energyRangeLabel(totals.kcalLow, totals.kcalHigh)} kcal。${energyLabel}为 ${targets.energy} kcal，${energyRelation}。`
     : '还没有今日摄入记录。先记下一餐，系统才可以比较实际摄入。';
   const energyBoundary = targets.autoEnergy && targetWeight < currentWeight
     ? '这只是维持能量估算；系统不会自动扣减热量来制造减重缺口。'
@@ -2693,14 +3163,15 @@ function renderNutritionDashboard() {
   renderFoodGrid();
 }
 
-function addFoodToToday(id) {
+function addFoodToToday(id, servings = 1) {
   const food = recommendationFoodPool().find((entry) => entry.id === id);
-  if (!food) return;
+  if (!food || !window.NutritionCoach.portions.includes(servings)) return;
   const catalogId = mealCatalogLogKey('food', food.id);
   if (isMealCatalogItemLoggedToday(catalogId)) {
     notify(`${food.name}今天已经记录过了。`);
     return;
   }
+  const portion = window.NutritionCoach.scaleFacts({ low: food.kcal, high: food.kcal, carbs: food.carbs, protein: food.protein, fat: food.fat }, servings);
   const now = new Date();
   const log = {
     id: `${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -2709,12 +3180,12 @@ function addFoodToToday(id) {
     title: food.name,
     source: food.dataOrigin === 'local_menu' ? `团队复核餐品 · ${food.dataDate}` : '演示样例餐食',
     catalogId,
-    totalKcalLow: food.kcal,
-    totalKcalHigh: food.kcal,
-    carbs: food.carbs,
-    protein: food.protein,
-    fat: food.fat,
-    items: [{ name: food.name, servings: 1, sourceUrl: food.nutritionUrl, sourceTitle: food.nutritionBasis }]
+    totalKcalLow: portion.low,
+    totalKcalHigh: portion.high,
+    carbs: portion.carbs,
+    protein: portion.protein,
+    fat: portion.fat,
+    items: [{ name: food.name, servings, sourceUrl: food.nutritionUrl, sourceTitle: food.nutritionBasis }]
   };
   state.mealLogs = [...state.mealLogs, log].slice(-50);
   persist();
@@ -2722,10 +3193,12 @@ function addFoodToToday(id) {
   renderMealPicks();
   syncMealRecordButtons('food', food.id);
   renderDailyNutritionLog();
-  notify(`已将${food.name}记入今日摄入。`);
+  notify(`已将${food.name}的 ${servings} 份记入今日摄入。`);
+  return true;
 }
 
-function addSisuMenuFoodToToday(id) {
+function addSisuMenuFoodToToday(id, servings = 1) {
+  if (!window.NutritionCoach.portions.includes(servings)) return;
   const item = sisuMenuCatalog?.items?.find((entry) => entry.id === id);
   const estimate = sisuMenuNutritionEstimate(item);
   if (!item || !estimate?.recognized || estimate.status !== 'estimated'
@@ -2738,6 +3211,10 @@ function addSisuMenuFoodToToday(id) {
     notify(`${item.name}今天已经记录过了。`);
     return;
   }
+  const portion = window.NutritionCoach.scaleFacts({
+    low: Number(estimate.kcalLow), high: Number(estimate.kcalHigh),
+    carbs: Number(estimate.carbsG), protein: Number(estimate.proteinG), fat: Number(estimate.fatG)
+  }, servings);
   const now = new Date();
   const confidence = { low: '低置信', medium: '中置信', high: '高置信' }[estimate.confidence] || '低置信';
   const log = {
@@ -2749,16 +3226,16 @@ function addSisuMenuFoodToToday(id) {
     catalogId,
     estimateKind: 'menu-thumbnail-model-estimate',
     consumedAsActualMeal: true,
-    totalKcalLow: Number(estimate.kcalLow),
-    totalKcalHigh: Number(estimate.kcalHigh),
-    carbs: Number(estimate.carbsG),
-    protein: Number(estimate.proteinG),
-    fat: Number(estimate.fatG),
+    totalKcalLow: portion.low,
+    totalKcalHigh: portion.high,
+    carbs: portion.carbs,
+    protein: portion.protein,
+    fat: portion.fat,
     items: [{
       name: item.name,
       recognizedTitle: String(estimate.recognizedTitle || ''),
-      servings: 1,
-      portionGramsEstimate: Number(estimate.portionGramsEstimate) || null,
+      servings,
+      portionGramsEstimate: Number(estimate.portionGramsEstimate) * servings || null,
       servingAssumption: String(estimate.servingAssumption || '按常见成人单人份估算'),
       confidence: estimate.confidence || 'low',
       estimateNote: String(estimate.note || ''),
@@ -2771,7 +3248,8 @@ function addSisuMenuFoodToToday(id) {
   renderMealPicks();
   syncMealRecordButtons('sisu-menu', item.id);
   renderDailyNutritionLog();
-  notify(`已将${item.name}按图片估算的一份计入今日摄入；请核对实际份量。`);
+  notify(`已将${item.name}按图片估算的 ${servings} 份计入今日摄入。`);
+  return true;
 }
 
 function addSourcedFoodToToday(id, button) {
@@ -2813,7 +3291,7 @@ function renderDailyNutritionLog() {
   const protein = Math.round(totals.protein * 10) / 10;
   const fat = Math.round(totals.fat * 10) / 10;
   const entries = logs.map((log) => `<div class="nutrition-day-entry"><div><strong>${escapeHTML(log.title || '餐食')}</strong><small>${escapeHTML(log.time || '')} · ${escapeHTML(log.source || '拍照估算')} · ${Array.isArray(log.items) ? log.items.length : 0} 类</small></div><span>${Math.round(Number(log.totalKcalLow) || 0)}–${Math.round(Number(log.totalKcalHigh) || 0)} kcal</span><button type="button" data-delete-meal-log="${escapeHTML(log.id)}" aria-label="删除${escapeHTML(log.title || '餐食')}记录">删除</button></div>`).join('');
-  target.innerHTML = `<section class="nutrition-day-card"><div class="nutrition-day-head"><div><span class="card-index">TODAY'S FOOD LOG</span><h3>今日饮食记录</h3></div><span>${logs.length} 份</span></div><div class="nutrition-day-totals"><strong>${Math.round(totals.kcalLow)}–${Math.round(totals.kcalHigh)} kcal</strong><span>拍照估算 + 样例餐食 + 来源食材换算</span><span>碳水 ${carbs.toFixed(1)} g</span><span>蛋白质 ${protein.toFixed(1)} g</span><span>脂肪 ${fat.toFixed(1)} g</span></div>${entries || '<p class="nutrition-day-empty">拍照估算保存后，或将样例餐食/来源食材记入今日，这里会显示摄入记录。</p>'}<p class="nutrition-day-estimate-note">上外菜单记录按菜单图片模型估算的一份计入；实际份量和营养可能不同。</p></section>`;
+  target.innerHTML = `<section class="nutrition-day-card"><div class="nutrition-day-head"><div><span class="card-index">TODAY'S FOOD LOG</span><h3>今日饮食记录</h3></div><span>${logs.length} 份</span></div><div class="nutrition-day-totals"><strong>${Math.round(totals.kcalLow)}–${Math.round(totals.kcalHigh)} kcal</strong><span>拍照估算 + 样例餐食 + 来源食材换算</span><span>碳水 ${carbs.toFixed(1)} g</span><span>蛋白质 ${protein.toFixed(1)} g</span><span>脂肪 ${fat.toFixed(1)} g</span></div>${entries || '<p class="nutrition-day-empty">拍照估算保存后，或将样例餐食/来源食材记入今日，这里会显示摄入记录。</p>'}<p class="nutrition-day-estimate-note">上外菜单记录按所选份量与图片估算计入，实际份量和营养可能不同。</p></section>`;
 }
 
 function saveNutritionToToday() {
@@ -2927,7 +3405,7 @@ async function retryFocusedMealPhoto() {
   const focusButton = document.getElementById('focusMealPhoto');
   focusButton.disabled = true;
   try {
-    setPhotoStatus('正在裁掉照片边缘；接下来会再次调用 DeepSeek。');
+    setPhotoStatus('正在裁掉照片边缘；接下来会再次请求 OpenAI。');
     selectedMealImage = await cropCenteredMealPhoto(originalImage);
     preview.src = selectedMealImage;
     await analyzeMealPhoto();
@@ -2981,6 +3459,7 @@ function fillOnboardingForm(prefill = false) {
     const control = document.getElementById(value);
     if (control && Object.hasOwn(values, key) && values[key] !== null && values[key] !== undefined) control.value = String(values[key]);
   }
+  resetCommunityCityDraft(form, prefill ? state.profile.communityCity : '');
   refreshCampusSuggestions(document.getElementById('onboardUniversity'));
 }
 
@@ -3088,7 +3567,7 @@ function saveOnboarding(event) {
     budget: Number(data.get('budget')) || 22,
     scene,
     goalType: normalizeGoalType(String(data.get('goalType') || 'daily')),
-    universityName, campusName
+    universityName, campusName, communityCity: draftCommunityLocation(event.currentTarget).manualCity
   };
   state.campusId = schoolContext.campusId;
   state.scene = scene;
@@ -3132,18 +3611,19 @@ function saveOnboarding(event) {
 function renderPageUnitNav(viewName) {
   const nav = document.getElementById('pageUnitNav');
   const list = document.getElementById('pageUnitNavItems');
+  const select = document.getElementById('pageUnitSelect');
   const view = document.getElementById(`view-${viewName}`);
-  if (!nav || !list || !view) return;
+  if (!nav || !list || !select || !view) return;
   pageUnitObserver?.disconnect();
-  const units = [...view.querySelectorAll('[data-page-unit]')];
-  const titles = { today: '今天', food: '吃饭', calories: '摄入消耗', training: '训练', progress: '进度' };
-  document.getElementById('pageUnitNavTitle').textContent = `${titles[viewName] || '本页'} · 内容单元`;
+  const units = [...view.querySelectorAll('[data-page-unit]:not([hidden])')];
   nav.hidden = units.length === 0;
   list.innerHTML = units.map((unit, index) => {
     if (!unit.id) unit.id = `page-unit-${viewName}-${index + 1}`;
-    const number = String(index + 1).padStart(2, '0');
-    return `<button class="page-unit-link" type="button" data-page-unit-target="${escapeHTML(unit.id)}" aria-current="${index === 0 ? 'location' : 'false'}"><span class="page-unit-number">${number}</span><span class="page-unit-label">${escapeHTML(unit.dataset.pageUnit)}</span></button>`;
+    return `<button class="page-unit-link" type="button" data-page-unit-target="${escapeHTML(unit.id)}" aria-current="${index === 0 ? 'location' : 'false'}"><span class="page-unit-label">${escapeHTML(unit.dataset.pageUnit)}</span></button>`;
   }).join('');
+  const placeholder = new Option('跳到本页内容', '', true, true);
+  placeholder.disabled = true;
+  select.replaceChildren(placeholder, ...units.map((unit) => new Option(unit.dataset.pageUnit, unit.id)));
   if ('IntersectionObserver' in window) {
     pageUnitObserver = new IntersectionObserver((entries) => {
       const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
@@ -3156,21 +3636,237 @@ function renderPageUnitNav(viewName) {
   }
 }
 
+function jumpToPageUnit(id) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  for (let ancestor = target; ancestor; ancestor = ancestor.parentElement) {
+    if (ancestor.tagName === 'DETAILS') ancestor.open = true;
+  }
+  const focusTarget = target.id === 'homeCommunity' ? target.querySelector('summary') : target;
+  if (focusTarget === target) target.setAttribute('tabindex', '-1');
+  focusTarget.focus({ preventScroll: true });
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.querySelectorAll('#pageUnitNavItems [data-page-unit-target]').forEach((button) => {
+    button.setAttribute('aria-current', button.dataset.pageUnitTarget === id ? 'location' : 'false');
+  });
+}
+
+function readCoachPlan() {
+  return {
+    trainingDuration: state.trainingDuration,
+    trainingVariant: state.trainingVariant,
+    trainingPlanItems: state.trainingPlanItems,
+    backTargets: state.backTargets
+  };
+}
+
+function coachPlanSignature() {
+  return JSON.stringify([state.trainingSessionId, state.trainingFocus, state.trainingEquipment, readCoachPlan()]);
+}
+
+function hasOpenBackTraining() {
+  if (state.activeWorkout) return true;
+  const sessionId = state.trainingSessionId;
+  return state.exerciseLogs.some((item) => item.sessionId === sessionId)
+    && !state.trainingLogs.some((item) => item.sessionId === sessionId && !item.demo);
+}
+
+function recentTrainingEvidence(ids) {
+  const evidence = {};
+  for (const session of state.trainingLogs.slice().reverse()) {
+    if (session.demo || !session.sessionId) continue;
+    for (const entry of state.exerciseLogs.slice().reverse()) {
+      if (entry.sessionId !== session.sessionId || !ids.includes(entry.exerciseId) || evidence[entry.exerciseId]
+        || (!entry.sets?.length && !(entry.minutes > 0))) continue;
+      evidence[entry.exerciseId] = {
+        date: session.date, effort: session.effort, minutes: entry.minutes,
+        sets: Array.isArray(entry.sets) ? entry.sets : [], target: window.BackCoach.normalizeTarget(entry.backTarget)
+      };
+    }
+  }
+  return evidence;
+}
+
+function coachUndoButton() {
+  return backConsultUndo?.applied === coachPlanSignature() && !hasOpenBackTraining()
+    ? '<button type="button" class="outline-button" data-back-undo>撤销上次应用</button>'
+    : '';
+}
+
+function openBackConsult() {
+  const dialog = document.getElementById('backConsultDialog');
+  const form = document.getElementById('backConsultForm');
+  const available = [...form.elements.minutes.options].map((option) => Number(option.value)).reverse().find((minutes) => minutes <= state.trainingDuration) || 15;
+  form.reset();
+  form.elements.minutes.value = String(available);
+  backConsultProposal = null;
+  document.getElementById('backConsultResult').innerHTML = coachUndoButton();
+  if (!dialog.open) dialog.showModal();
+}
+
+function formatCoachTarget(target) {
+  return target.mode === 'duration' ? `${Math.round(target.durationMin * 10) / 10} 分钟`
+    : `${trainingDose(target)}${target.sets > 1 ? `，休息 ${target.restSec} 秒` : ''}${target.weightKg == null ? '' : `，${target.weightKg} kg`}`;
+}
+
+function generateBackConsult(event) {
+  event.preventDefault();
+  const data = new FormData(event.currentTarget);
+  const plan = getTrainingPlan();
+  const exercises = trainingMainExercises(plan);
+  const ids = exercises.map((exercise) => exercise.id);
+  const preparation = plan.filter((item) => !ids.includes(item.id));
+  const entries = exercises.map(exercise => {
+    const item = plan.find(slot => slot.id === exercise.id);
+    return { exercise, before: { ...getExercisePrescription(exercise, item), durationMin: item.durationMin } };
+  });
+  const history = recentTrainingEvidence(ids);
+  const proposal = window.BackInsights.makeProposal({
+    message: String(data.get('message') || '').trim(),
+    selectedMinutes: Number(data.get('minutes')),
+    condition: data.get('condition'),
+    history, entries, duration: state.trainingDuration,
+    preparationMinutes: preparation.reduce((sum, item) => sum + item.durationMin, window.TrainingProgram.transitionMinutes(plan))
+  });
+  const result = document.getElementById('backConsultResult');
+  if (proposal.pause) {
+    backConsultProposal = null;
+    result.innerHTML = `<p class="back-consult-suggestion">${escapeHTML(proposal.pause)}</p>${coachUndoButton()}`;
+    return;
+  }
+  backConsultProposal = { ...proposal, preparation, baseline: coachPlanSignature() };
+  const status = Object.keys(history).length ? '参考当前动作的最近训练记录和本次条件' : '依据本次条件和当前计划，暂无相关训练记录';
+  const locked = hasOpenBackTraining();
+  const modelAvailable = !localDemoMode && ['direct_configured', 'proxy_configured'].includes(agentServiceMode);
+  result.innerHTML = `<p class="back-consult-result-head"><strong>${proposal.current.minutes} → ${proposal.minutes} 分钟</strong> · 本机规则建议<br/>${status}</p>
+    ${proposal.rows.map((row) => `<article class="back-consult-suggestion">
+      <label><input type="checkbox" data-back-choice="${row.id}" checked ${locked ? 'disabled' : ''}><strong>${row.name}</strong></label>
+      <p>${formatCoachTarget(row.before)} → ${formatCoachTarget(row.after)}</p>
+      <small>${escapeHTML(row.evidence)}${escapeHTML(row.reason)}</small>
+    </article>`).join('')}
+    <div class="back-consult-actions">
+      <button type="button" class="primary-button" data-back-apply ${locked ? 'disabled' : ''}>确认应用所选</button>
+      ${coachUndoButton()}
+      ${modelAvailable ? '<button type="button" class="outline-button" data-back-model>用在线模型解读</button>' : ''}
+      ${locked ? '<small>当前训练结束后可以应用建议。</small>' : ''}
+    </div>
+    ${modelAvailable ? '<small>在线解读仅发送训练摘要和建议，不发送档案、饮食或你的原话。</small><p data-consult-model-output></p>' : ''}`;
+}
+
+function applyBackConsult() {
+  const proposal = backConsultProposal;
+  const result = document.getElementById('backConsultResult');
+  if (!proposal || proposal.baseline !== coachPlanSignature() || hasOpenBackTraining()) {
+    notify('训练状态已变化，请重新生成建议。');
+    return;
+  }
+  const chosen = new Set([...result.querySelectorAll('[data-back-choice]:checked')].map((input) => input.dataset.backChoice));
+  if (!chosen.size) { notify('请至少选择一个动作。'); return; }
+  const targets = { ...state.backTargets };
+  let timeNeeded = proposal.preparationMinutes * 60;
+  const mainItems = [];
+  for (const row of proposal.rows) {
+    const target = chosen.has(row.id) ? row.after : row.before;
+    const strength = target.mode !== 'duration' ? window.BackCoach.normalizeTarget(target) : null;
+    if (target.mode !== 'duration' && !strength) { notify('训练参数无法应用，请重新生成。'); return; }
+    if (chosen.has(row.id) && strength) targets[row.id] = strength;
+    const estimated = window.BackInsights.estimateTargetSeconds(target);
+    timeNeeded += estimated;
+    mainItems.push({ id: row.id, durationMin: Math.max(0.1, estimated / 60), target: strength });
+  }
+  if (timeNeeded > proposal.minutes * 60 + 1e-6) {
+    notify('保留原设置会超过可用时间，请同时选中需要缩短的动作。');
+    return;
+  }
+  const previous = readCoachPlan();
+  const ended = state.trainingLogs.some((log) => log.sessionId === state.trainingSessionId && !log.demo);
+  state.trainingDuration = proposal.minutes;
+  state.trainingVariant = 0;
+  const prepStart = proposal.preparation.filter((item) => exerciseCatalog.some((exercise) => exercise.id === item.id && exercise.phase === 'warmup'));
+  const prepEnd = proposal.preparation.filter((item) => !prepStart.includes(item));
+  state.trainingPlanItems = [...prepStart, ...mainItems, ...prepEnd].map(item => ({ target: null, ...item }));
+  state.backTargets = targets;
+  if (ended) startNewTrainingSession();
+  backConsultUndo = { previous, applied: coachPlanSignature() };
+  backConsultProposal = null;
+  persist();
+  renderTrainingPlan();
+  renderExercises();
+  result.innerHTML = `<p class="back-consult-suggestion" role="status">已应用所选训练设置。进入跟练即可使用新计划。</p>${coachUndoButton()}`;
+}
+
+function undoBackConsult() {
+  if (backConsultUndo?.applied !== coachPlanSignature() || hasOpenBackTraining()) {
+    notify('计划或训练记录已变化，可在自定义训练中调整。');
+    return;
+  }
+  Object.assign(state, backConsultUndo.previous);
+  backConsultUndo = null;
+  backConsultProposal = null;
+  persist();
+  renderTrainingPlan();
+  renderExercises();
+  document.getElementById('backConsultResult').innerHTML = '<p class="back-consult-suggestion" role="status">已恢复应用建议前的训练设置。</p>';
+}
+
+async function explainBackConsult(button) {
+  const proposal = backConsultProposal;
+  const output = document.querySelector('[data-consult-model-output]');
+  if (!proposal || !output || localDemoMode || !['direct_configured', 'proxy_configured'].includes(agentServiceMode)) return;
+  button.disabled = true;
+  output.textContent = '正在请求在线解读…';
+  const summary = `可用时间 ${proposal.minutes} 分钟。以下调整尚未应用。
+${proposal.rows.map((row) => `${row.name}：${row.evidence}建议 ${formatCoachTarget(row.after)}。`).join('\n')}`;
+  try {
+    const response = await fetch('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: '请简短解释给定训练建议的依据。保持给定组数、重量、次数和休息时长，只解释建议。用户尚未确认应用。',
+        local_result: summary
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error('模型接口不可用');
+    const data = await response.json();
+    if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('模型回复为空');
+    if (backConsultProposal === proposal) output.textContent = `在线模型解读 · ${data.reply.trim()}`;
+  } catch {
+    if (backConsultProposal === proposal) output.textContent = '在线解读暂不可用，仍可使用上方本机规则建议。';
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function openBackCoach() {
+  if (!state.activeWorkout && (state.trainingFocus !== 'back' || state.trainingEquipment !== 'gym')) {
+    state.trainingFocus = 'back';
+    state.trainingEquipment = 'gym';
+    state.trainingDuration = 15;
+    state.trainingVariant = 0;
+    state.trainingPlanItems = null;
+    startNewTrainingSession();
+    persist();
+    renderTrainingPlan();
+    renderExercises();
+  }
+  navigate('training');
+  if (state.activeWorkout) document.getElementById('guidedSession').scrollIntoView({ block: 'center' });
+}
+
 function navigate(viewName) {
   document.querySelectorAll('.view').forEach((view) => view.classList.toggle('active', view.id === `view-${viewName}`));
   document.querySelectorAll('[data-view-target]').forEach((button) => {
     const active = button.dataset.viewTarget === viewName;
     if (button.classList.contains('nav-item') || button.closest('.mobile-nav')) {
       button.classList.toggle('active', active);
-      if (button.classList.contains('nav-item')) {
-        if (active) button.setAttribute('aria-current', 'page');
-        else button.removeAttribute('aria-current');
-      }
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
     }
   });
-  const titles = { today: '今天', food: '吃饭', calories: '摄入消耗', training: '训练', progress: '进度' };
+  const titles = { today: '首页', food: '吃饭', calories: '能量', training: '训练', progress: '进度' };
   document.getElementById('crumbTitle').textContent = titles[viewName] || titles.today;
   renderPageUnitNav(viewName);
+  if (viewName === 'today') refreshCommunity();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -3240,17 +3936,29 @@ function playWelcomeMascotReaction() {
   }, 3000);
 }
 
-function setAssistantDialogOpen(open) {
+function setAssistantDialogOpen(open, trigger) {
   const dialog = document.getElementById('assistantDialog');
   const toggle = document.getElementById('assistantWidgetToggle');
   const widget = document.getElementById('assistantWidget');
   if (!dialog || !toggle) return;
+  const changed = dialog.hidden === open;
   dialog.hidden = !open;
   widget?.classList.toggle('is-open', open);
   toggle.setAttribute('aria-expanded', String(open));
   toggle.setAttribute('aria-label', open ? '关闭小拾助手' : '打开小拾助手');
+  document.querySelectorAll('[data-open-assistant]').forEach((button) => button.setAttribute('aria-expanded', String(open)));
   setAssistantMascotMood(assistantBusy ? 'thinking' : 'idle');
-  if (open) window.setTimeout(() => document.getElementById('assistantInput')?.focus(), 80);
+  if (!changed) return;
+  const mobile = window.matchMedia('(max-width: 700px)').matches;
+  const shortcut = mobile ? document.getElementById('assistantMobileOpen') : toggle;
+  if (open) {
+    assistantOpener = trigger || shortcut;
+    document.getElementById(mobile ? 'assistantDialogTitle' : 'assistantInput')?.focus({ preventScroll: true });
+  } else {
+    const source = assistantOpener?.getClientRects().length ? assistantOpener : shortcut;
+    source?.focus({ preventScroll: true });
+    assistantOpener = null;
+  }
 }
 
 function setupAssistantWidgetDrag() {
@@ -3261,14 +3969,11 @@ function setupAssistantWidgetDrag() {
   const edge = 8;
   const getBounds = () => {
     const rect = toggle.getBoundingClientRect();
-    const mobile = window.matchMedia('(max-width: 700px)').matches;
     return {
-      width: rect.width,
-      height: rect.height,
       minX: edge,
       maxX: Math.max(edge, window.innerWidth - rect.width - edge),
-      minY: mobile ? 62 : edge,
-      maxY: Math.max(mobile ? 62 : edge, window.innerHeight - rect.height - (mobile ? 88 : edge))
+      minY: edge,
+      maxY: Math.max(edge, window.innerHeight - rect.height - edge)
     };
   };
   const placeAt = (x, y) => {
@@ -3282,9 +3987,13 @@ function setupAssistantWidgetDrag() {
     return { x: left, y: top };
   };
 
+  let preferredPosition = null;
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
-    if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) placeAt(saved.x, saved.y);
+    if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) {
+      preferredPosition = saved;
+      if (toggle.offsetWidth) placeAt(saved.x, saved.y);
+    }
   } catch (error) {
     console.warn('小拾位置读取失败，使用默认位置。', error);
   }
@@ -3314,7 +4023,8 @@ function setupAssistantWidgetDrag() {
     if (!drag || (event && event.pointerId !== drag.pointerId)) return;
     if (drag.moved) {
       const rect = toggle.getBoundingClientRect();
-      try { localStorage.setItem(storageKey, JSON.stringify({ x: rect.left, y: rect.top })); } catch (error) { /* position remains usable for this page view */ }
+      preferredPosition = { x: rect.left, y: rect.top };
+      try { localStorage.setItem(storageKey, JSON.stringify(preferredPosition)); } catch (error) { /* position remains usable for this page view */ }
       suppressClick = true;
       window.clearTimeout(suppressTimer);
       suppressTimer = window.setTimeout(() => { suppressClick = false; }, 450);
@@ -3332,10 +4042,7 @@ function setupAssistantWidgetDrag() {
     event.stopImmediatePropagation();
   }, true);
   window.addEventListener('resize', () => {
-    if (!toggle.style.left || !toggle.style.top) return;
-    const current = toggle.getBoundingClientRect();
-    placeAt(current.left, current.top);
-    try { localStorage.setItem(storageKey, JSON.stringify({ x: toggle.getBoundingClientRect().left, y: toggle.getBoundingClientRect().top })); } catch (error) { /* keep current position */ }
+    if (toggle.offsetWidth && preferredPosition) placeAt(preferredPosition.x, preferredPosition.y);
   }, { passive: true });
 }
 
@@ -3362,6 +4069,7 @@ function resetAssistantConversation(message = '嗨，我是小拾。今天有什
   const log = document.getElementById('assistantChatLog');
   if (!log) return;
   assistantConversationHistory = [];
+  assistantMealRequest = null;
   log.innerHTML = `<div class="assistant-response" id="assistantResponse"><span class="response-mark" aria-hidden="true"></span><span>${escapeHTML(message)}</span></div>`;
   document.getElementById('assistantPlanLink').hidden = true;
 }
@@ -3389,11 +4097,11 @@ function showAssistantPlanCard({ opening, meal, training, source }) {
   const top = document.createElement('div');
   top.className = 'assistant-plan-card-top';
   const eyebrow = document.createElement('span');
-  eyebrow.textContent = '小拾 · 今日安排';
+  eyebrow.textContent = '今日安排';
   const service = document.createElement('span');
   service.className = 'assistant-plan-source';
   service.textContent = source === 'function_call' || source === 'chat_json'
-    ? `${assistantTextProvider === 'deepseek' ? 'DeepSeek' : '千问'}理解 · 本地校验`
+    ? `${aiProviderLabel()}理解 · 本地校验`
     : source === 'local_demo' ? '本地演示' : '本地规则兜底';
   top.append(eyebrow, service);
 
@@ -3408,7 +4116,7 @@ function showAssistantPlanCard({ opening, meal, training, source }) {
     part.className = `assistant-plan-part assistant-plan-${kind}`;
     const label = document.createElement('span');
     label.className = 'assistant-plan-part-label';
-    label.textContent = kind === 'meal' ? 'EAT · 餐食参考' : 'MOVE · 训练建议';
+    label.textContent = kind === 'meal' ? '餐食参考' : '训练建议';
     const heading = document.createElement('strong');
     heading.textContent = title;
     const meta = document.createElement('small');
@@ -3424,10 +4132,18 @@ function showAssistantPlanCard({ opening, meal, training, source }) {
     makePlanPart('meal', meal.title, meal.detail, '食'),
     makePlanPart('move', training.title, training.detail, '练')
   );
+  if (meal.menuId) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'assistant-meal-link outline-button';
+    button.dataset.assistantMenu = meal.menuId;
+    button.textContent = '查看菜品 →';
+    grid.firstElementChild.append(button);
+  }
 
   const note = document.createElement('p');
   note.className = 'assistant-plan-note';
-  note.textContent = '热量与价格为样例估算；先核对，再记录。';
+  note.textContent = '营养与运动消耗为估算。请按实际吃练记录。';
   response.append(top, intro, grid, note);
   log.scrollTop = log.scrollHeight;
 }
@@ -3454,10 +4170,10 @@ function renderAgentExecutionTrace(source, intent, matchedFoods, fallbackReason 
   if (state.proteinFocus) foodConditions.push('蛋白质优先');
   if (state.vegetarianOnly) foodConditions.push('植物性选项');
   const workout = `${TRAINING_FOCUS_LABELS[state.trainingFocus] || '全身基础'} · ${Math.round(planSummary().minutes)} 分钟`;
-  const conditionSource = source === 'function_call' ? `${assistantTextProvider === 'deepseek' ? 'DeepSeek' : '千问'}调用 apply_daily_plan` : source === 'chat_json' ? '结构化提取后，经本地校验' : source === 'local_demo' ? '本地演示模式开启，未发送模型请求' : '模型不可用，自动采用本地解析';
+  const conditionSource = source === 'function_call' ? `${aiProviderLabel()}调用 apply_daily_plan` : source === 'chat_json' ? '结构化提取后，经本地校验' : source === 'local_demo' ? '本地演示模式开启，未发送模型请求' : '模型不可用，自动采用本地解析';
   const steps = [
     ['01 · 条件提取', fallbackReason && source === '本地规则' ? `${conditionSource}（${fallbackReason}）` : conditionSource],
-    ['02 · 餐食筛选', `${foodConditions.join(' · ')}；找到 ${matchedFoods} 份本地样例`],
+    ['02 · 餐食筛选', `${foodConditions.join(' · ')}。筛出 ${matchedFoods} 份餐食供参考`],
     ['03 · 训练编排', intent.recovery || intent.duration_min || intent.training_focus !== 'none' ? workout : `${workout}（本次未改训练条件）`],
     ['04 · 用户确认', '推荐可编辑；记餐和训练打卡都由你确认']
   ];
@@ -3467,10 +4183,176 @@ function renderAgentExecutionTrace(source, intent, matchedFoods, fallbackReason 
   document.getElementById('agentExecutionDetails').hidden = false;
 }
 
+function assistantWeeklyReview(request) {
+  const now = new Date();
+  const from = request.rolling ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6) : mondayOf(now);
+  const days = request.rolling ? 7 : (now.getDay() + 6) % 7 + 1;
+  const report = window.NutritionCoach.weekly({
+    from: dateKey(from), to: dateKey(now), days,
+    meals: state.mealLogs, training: getTrainingEntriesWithActionCheckins(), weights: state.weightLog
+  });
+  const title = request.rolling ? '最近 7 天复盘' : '本周吃练复盘';
+  const period = `${from.getMonth() + 1} 月 ${from.getDate()} 日至 ${now.getMonth() + 1} 月 ${now.getDate()} 日`;
+  const rows = [['饮食', report.meals], ['训练', report.training], ['体重', report.weight]];
+  return {
+    title, summary: rows.map(([, note]) => note).join(' '),
+    markup: `<p class="nutrition-coach-meta">${period} · 当前浏览器的记录</p>
+      <dl class="nutrition-coach-review">${rows.map(([label, note]) => `<div><dt>${label}</dt><dd>${escapeHTML(note)}</dd></div>`).join('')}</dl>
+      ${report.samples ? '<small>饮食汇总包含已记入的演示样例。</small>' : ''}`
+  };
+}
+
+function eligibleCoachMeals(request, budget, preferProtein, needsProtein) {
+  const scene = request.scene || state.scene;
+  const vegetarian = request.vegetarian ?? state.vegetarianOnly;
+  const fromCampus = scene === 'campus' && isSisuSchoolName(state.profile.universityName) && !vegetarian;
+  const seen = new Set();
+  const pool = fromCampus ? sisuMenuCandidates({ budget, limit: Number.MAX_SAFE_INTEGER })
+    .filter((item) => /米饭与套餐|面食与汤粉|肉类与主菜/.test(item.category))
+    .map((item) => {
+      const e = sisuMenuNutritionEstimate(item);
+      return {
+        id: item.id, kind: 'sisu-menu', name: item.name, storeId: item.storeId, price: sisuMenuObservedPrice(item),
+        label: `${item.storeName} · ${item.snapshotDate || sisuMenuCatalog.snapshotDate || '采集'}菜单快照`,
+        photo: sisuMealPhotoMarkup(item),
+        facts: { low: Number(e.kcalLow), high: Number(e.kcalHigh), protein: Number(e.proteinG), carbs: Number(e.carbsG), fat: Number(e.fatG) }
+      };
+    }) : [];
+  if (!pool.length) {
+    const options = recommendationFoodPool().filter((item) => item.scene === scene && Number(item.price) <= budget
+      && (!vegetarian || item.tags.includes('vegetarian')));
+    pool.push(...sortFoodChoices(options).map((item) => ({
+      id: item.id, kind: 'food', name: item.name, price: Number(item.price),
+      label: item.dataOrigin === 'local_menu' ? `团队复核 · ${item.dataDate}` : '通用搭配样例',
+      photo: mealPhotoTemplate({ name: item.name, illustration: mealCategoryPhoto(item.name) }),
+      facts: { low: Number(item.kcal), high: Number(item.kcal), protein: Number(item.protein), carbs: Number(item.carbs), fat: Number(item.fat) }
+    })));
+  }
+
+  const active = pool.filter((item) => {
+    if (!Object.values(item.facts).every((number) => Number.isFinite(number) && number >= 0)) return false;
+    if (isMealCatalogItemLoggedToday(mealCatalogLogKey(item.kind, item.id)) || seen.has(item.name)) return false;
+    seen.add(item.name);
+    return true;
+  });
+  if (preferProtein) {
+    const goal = currentMealGoalPresentation().goal;
+    const context = mealRecommendationContext(goal);
+    const score = (item) => {
+      const { facts, price } = item;
+      const kcal = (facts.low + facts.high) / 2;
+      const goalScore = scoreMealForGoal({ ...facts, kcal, price }, goal, context);
+      const proteinCoverage = clampScore(facts.protein / Math.max(20, needsProtein || 35));
+      const aboveReference = Math.max(0, kcal - context.energyReference) / Math.max(1, context.energyReference);
+      return goalScore * 0.6 + proteinCoverage * 0.4 - Math.min(0.22, aboveReference * 0.15);
+    };
+    active.sort((a, b) => score(b) - score(a));
+  }
+
+  const stores = new Set();
+  const uniqueStores = [];
+  const remaining = [];
+  for (const item of active) {
+    if (item.storeId && stores.has(item.storeId)) remaining.push(item);
+    else {
+      uniqueStores.push(item);
+      if (item.storeId) stores.add(item.storeId);
+    }
+  }
+  return [...uniqueStores, ...remaining].slice(0, 3);
+}
+
+function assistantMealReview(request) {
+  const factsApi = window.NutritionCoach;
+  const budget = request.budget ?? Number(state.foodBudget || state.profile.budget || 22);
+  const totals = getTodayNutritionTotals();
+  const targets = getNutritionTargets();
+  const proteinGap = Math.max(0, targets.protein.low - totals.protein);
+  const dayStatus = totals.logs.length
+    ? `今天已记 ${factsApi.energy(Math.round(totals.kcalLow), Math.round(totals.kcalHigh))}、蛋白质 ${factsApi.decimal(totals.protein)} g。蛋白质参考下限 ${factsApi.decimal(targets.protein.low)} g${proteinGap > 0 ? `，还差约 ${factsApi.decimal(proteinGap)} g` : '，目前已达到'}。`
+    : '今天还没有记餐。以下先按当前目标和预算挑选。';
+  const title = '小拾帮你选下一餐';
+  if (request.verifyIngredients) return {
+    title, summary: '先核对配料再决定。',
+    markup: '<p>现有菜单没有完整的配料与交叉接触信息。请先向商家核实，确认后再挑选。涉及需要特殊饮食的情况，请按专业人员给出的要求选择。</p>'
+  };
+  const picks = eligibleCoachMeals(request, budget, request.protein || state.proteinFocus, proteinGap);
+  return {
+    title, summary: `${dayStatus} ${picks.length ? `预算 ¥${budget} 内有 ${picks.length} 份可比较餐食。` : '暂时没有找到符合条件的餐食。'}`,
+    markup: `<p class="nutrition-coach-meta">${escapeHTML(dayStatus)}</p><p class="nutrition-coach-meta">预算 ≤ ¥${factsApi.decimal(budget)} · 能量参考 ${factsApi.decimal(targets.energy)} kcal</p>
+      ${picks.map((item) => {
+        const preview = factsApi.previewText(item.facts, 1, totals, targets.protein.low);
+        return `<article class="nutrition-coach-meal" data-nutrition-meal="${escapeHTML(item.id)}" data-kind="${item.kind}">
+          <div class="nutrition-coach-meal-head">${item.photo}<div><strong>${escapeHTML(item.name)}</strong><small>${escapeHTML(item.label)}</small></div><b>¥${factsApi.decimal(item.price)}</b></div>
+          <label>实际吃了多少 <select aria-label="${escapeHTML(item.name)}的份量" data-nutrition-portion><option value="0.5">半份</option><option value="1" selected>一份</option></select></label>
+          <p data-nutrition-portion-facts>${escapeHTML(preview.portion)}</p>
+          <p data-nutrition-portion-after>${escapeHTML(preview.after)}</p>
+          <button type="button" class="primary-button" data-nutrition-confirm>确认记入</button>
+        </article>`;
+      }).join('') || '<p class="nutrition-coach-empty">暂时没有符合条件的餐食。可以换个就餐场景或调整预算。</p>'}
+      ${picks.length ? '<p class="nutrition-coach-meta">价格按原菜单或样例一份显示。切换份量只预览摄入变化；图片营养值为估算，价格与库存以商家为准。</p>' : ''}`,
+    picks
+  };
+}
+
+const nutritionCoachCards = new WeakMap();
+
+function showNutritionCoach(text, request) {
+  assistantMealRequest = request.kind === 'meal' ? request : null;
+  appendAssistantTurn(text);
+  const response = document.getElementById('assistantResponse');
+  const log = document.getElementById('assistantChatLog');
+  const answer = request.kind === 'week' ? assistantWeeklyReview(request) : assistantMealReview(request);
+  response.classList.add('assistant-plan-response', 'nutrition-coach-response');
+  response.innerHTML = `<div class="assistant-plan-card-top"><strong>${escapeHTML(answer.title)}</strong><span class="assistant-plan-source">本机记录</span></div>${answer.markup}`;
+  response.querySelectorAll('[data-nutrition-meal]').forEach((card, index) => nutritionCoachCards.set(card, answer.picks[index]));
+  document.getElementById('assistantPlanLink').hidden = true;
+  document.getElementById('agentExecutionDetails').hidden = true;
+  document.getElementById('assistantDialog').classList.add('has-generated-plan', 'has-nutrition-coach');
+  setAssistantMascotMood('happy', 1500);
+  assistantConversationHistory = [...assistantConversationHistory, { role: 'user', content: text, localOnly: true }, { role: 'assistant', content: answer.summary, localOnly: true }].slice(-8);
+  // Open at the response header so the reader can see the evidence before the food cards.
+  log.scrollTop += response.getBoundingClientRect().top - log.getBoundingClientRect().top;
+}
+
+function refreshNutritionCoachCard(card) {
+  const item = nutritionCoachCards.get(card);
+  const picker = card.querySelector('[data-nutrition-portion]');
+  if (!item) return;
+  const saveButton = card.querySelector('[data-nutrition-confirm]');
+  const isLogged = isMealCatalogItemLoggedToday(mealCatalogLogKey(item.kind, item.id));
+  picker.disabled = isLogged;
+  saveButton.disabled = isLogged;
+  saveButton.textContent = isLogged ? '今日已记录' : '确认记入';
+  if (isLogged) return;
+  const preview = window.NutritionCoach.previewText(item.facts, Number(picker.value), getTodayNutritionTotals(), getNutritionTargets().protein.low);
+  card.querySelector('[data-nutrition-portion-facts]').textContent = preview.portion;
+  card.querySelector('[data-nutrition-portion-after]').textContent = preview.after;
+}
+
+function confirmNutritionCoachMeal(button) {
+  const card = button.closest('[data-nutrition-meal]');
+  const item = nutritionCoachCards.get(card);
+  const picker = card.querySelector('[data-nutrition-portion]');
+  if (!item || button.disabled) return;
+  const quantity = Number(picker.value);
+  const saved = item.kind === 'sisu-menu' ? addSisuMenuFoodToToday(item.id, quantity) : addFoodToToday(item.id, quantity);
+  if (saved || isMealCatalogItemLoggedToday(mealCatalogLogKey(item.kind, item.id))) {
+    button.textContent = '今日已记录';
+    button.disabled = true;
+    picker.disabled = true;
+  }
+  document.querySelectorAll('[data-nutrition-meal]').forEach(refreshNutritionCoachCard);
+}
+
 async function runAssistant(rawText) {
   const text = rawText.trim();
   if (!text || assistantBusy) return;
-  const chatHistory = assistantConversationHistory.slice(-8);
+  const diaryRequest = window.NutritionCoach.requestFor(text, assistantMealRequest);
+  if (diaryRequest) { showNutritionCoach(text, diaryRequest); return; }
+  assistantMealRequest = null;
+  document.getElementById('assistantDialog').classList.remove('has-nutrition-coach');
+  const chatHistory = assistantConversationHistory.filter((entry) => !entry.localOnly).slice(-8);
   assistantBusy = true;
   appendAssistantTurn(text);
   const assistantInput = document.getElementById('assistantInput');
@@ -3521,8 +4403,8 @@ async function runAssistant(rawText) {
 
   const actions = [];
   let trainingChangeHeld = false;
-  if (state.activeWorkout && !intent.recovery && (intent.duration_min || intent.training_focus !== 'none')) {
-    intent = { ...intent, duration_min: 0, training_focus: 'none' };
+  if (state.activeWorkout && (intent.recovery || intent.duration_min || intent.training_focus !== 'none')) {
+    intent = { ...intent, duration_min: 0, training_focus: 'none', recovery: false };
     trainingChangeHeld = true;
   }
   if (trainingChangeHeld) actions.push('保留正在跟练的动作安排；结束后可再调整训练');
@@ -3558,7 +4440,7 @@ async function runAssistant(rawText) {
       actions.push(`训练重点：${TRAINING_FOCUS_LABELS[intent.training_focus]}`);
     }
     if (intent.duration_min) {
-      const duration = [15, 20, 25, 30, 35, 40, 45, 50, 60].reduce((closest, option) => Math.abs(option - intent.duration_min) < Math.abs(closest - intent.duration_min) ? option : closest, 15);
+      const duration = window.BackInsights.durationOptions.find(option => option <= intent.duration_min) || 15;
       state.trainingDuration = duration;
       if (duration <= 15 && intent.duration_min <= 15 && intent.training_focus === 'none') state.trainingFocus = 'recovery';
       state.trainingPlanItems = null;
@@ -3571,12 +4453,14 @@ async function runAssistant(rawText) {
   if (trainingChanged) startNewTrainingSession();
   persist();
   renderTrainingPlan(); renderExerciseLibrary(); renderExercises(); renderMealPicks(); renderFoodGrid(); renderWeek(); renderProfile();
-  const matchedFoods = candidateFoods({ scene: state.scene, budget: state.budget }).length;
-  renderAgentExecutionTrace(source, intent, matchedFoods, fallbackReason);
-  const mealSuggestions = candidateFoods({ scene: state.scene, budget: state.budget }).slice(0, 1);
-  const recommendedMeal = mealSuggestions.length
-    ? `${mealSuggestions[0].name} · 约${mealSuggestions[0].kcal} kcal · ¥${mealSuggestions[0].price}（样例）`
-    : '暂时没有符合当前条件的餐食样例';
+  const mealSuggestions = eligibleCoachMeals({ scene: state.scene }, state.budget, state.proteinFocus);
+  renderAgentExecutionTrace(source, intent, mealSuggestions.length, fallbackReason);
+  const firstMeal = mealSuggestions[0];
+  const meal = firstMeal ? {
+    title: firstMeal.name,
+    menuId: firstMeal.kind === 'sisu-menu' ? firstMeal.id : null,
+    detail: `${firstMeal.label} · ¥${firstMeal.price} · 估算 ${firstMeal.facts.low === firstMeal.facts.high ? firstMeal.facts.high : `${firstMeal.facts.low}–${firstMeal.facts.high}`} kcal、蛋白质约 ${Math.round(firstMeal.facts.protein)} g`
+  } : { title: '暂无符合条件的餐食', detail: '可放宽预算或切换就餐场景' };
   const trainingPlan = getTrainingPlan();
   const exerciseNames = trainingPlan
     .map((item) => exerciseCatalog.find((exercise) => exercise.id === item.id))
@@ -3586,13 +4470,12 @@ async function runAssistant(rawText) {
   const trainingSummary = `${TRAINING_FOCUS_LABELS[state.trainingFocus] || '全身基础'} · ${Math.round(trainingEstimate.minutes)} 分钟 · 约${trainingEstimate.low}–${trainingEstimate.high} kcal${exerciseNames.length ? ` · ${exerciseNames[0]}` : ''}`;
   const opening = modelReply || (source === 'function_call'
     ? '收到，我按你刚才说的情况安排好了。'
-    : '我暂时连不上在线模型，先用本机规则给你排一版。');
-  const message = `${opening}\n餐食：${recommendedMeal}\n训练：${trainingSummary}\n以上是样例估算，确认后再记录。`;
+    : source === 'local_demo' ? '我按你给的时间和预算，用本机规则排好了。'
+    : '我按你给的条件，用本机规则排了一版。');
+  const message = `${opening}\n餐食：${meal.title} · ${meal.detail}\n训练：${trainingSummary}\n请按实际吃练记录。`;
   showAssistantPlanCard({
     opening,
-    meal: mealSuggestions.length
-      ? { title: mealSuggestions[0].name, detail: `约 ${mealSuggestions[0].kcal} kcal · ¥${mealSuggestions[0].price} 样例` }
-      : { title: '暂无匹配样例', detail: '可放宽预算或切换就餐场景' },
+    meal,
     training: { title: TRAINING_FOCUS_LABELS[state.trainingFocus] || '全身基础', detail: `${Math.round(trainingEstimate.minutes)} 分钟 · 约 ${trainingEstimate.low}–${trainingEstimate.high} kcal${exerciseNames.length ? ` · ${exerciseNames[0]}` : ''}` },
     source
   });
@@ -3609,28 +4492,23 @@ async function runAssistant(rawText) {
 function replacePlanExercise(index) {
   const plan = [...getTrainingPlan()];
   const currentItem = plan[index];
-  const currentExercise = exerciseCatalog.find((entry) => entry.id === currentItem?.id);
-  if (!currentExercise) return;
+  if (!currentItem || state.activeWorkout) return;
   if (state.exerciseLogs.some((log) => log.sessionId === state.trainingSessionId && log.slotIndex === index)) {
     notify('这个动作已打卡；先撤销完成记录，再更换动作。');
     return;
   }
-  const alternatives = exerciseCatalog.filter((exercise) => exercise.phase === currentExercise.phase
-    && exerciseMatchesFocus(exercise, state.trainingFocus) && exercise.id !== currentExercise.id
-    && equipmentAvailable(exercise));
-  if (!alternatives.length) {
-    notify('目前没有同类器材的替代动作，可调整训练器材筛选。');
+  const replacement = replacementFor(currentItem, plan);
+  if (!replacement) {
+    notify('当前器材和时长内暂无其他同类动作。');
     return;
   }
-  const currentIndex = alternatives.findIndex((exercise) => exercise.id === currentItem.id);
-  const alternative = alternatives[(currentIndex + 1) % alternatives.length];
-  plan[index] = { ...currentItem, id: alternative.id };
+  plan[index] = replacement;
   state.trainingPlanItems = plan;
   persist(); renderTrainingPlan(); renderExercises();
-  notify(`已替换为：${alternative.name}`);
+  notify(`已替换为：${exerciseCatalog.find(exercise => exercise.id === replacement.id).name}`);
 }
 
-function toggleExerciseComplete(index) {
+function toggleExerciseComplete(index, actualMinutes = null) {
   const plan = getTrainingPlan();
   const item = plan[index];
   const exercise = exerciseCatalog.find((entry) => entry.id === item?.id);
@@ -3642,16 +4520,22 @@ function toggleExerciseComplete(index) {
     state.trainingLogs = state.trainingLogs.filter((log) => log.sessionId !== sessionId);
     notify(`已撤销「${exercise.name}」打卡，今日消耗已同步扣回。`);
   } else {
+    state.trainingPlanItems = plan;
     const setRecords = state.activeWorkout?.sessionId === sessionId ? [...(state.activeWorkout.setsByIndex?.[index] || [])] : [];
-    const prescription = getExercisePrescription(exercise);
-    const completionRatio = setRecords.length && !prescription.timed ? Math.min(1, setRecords.length / prescription.sets) : 1;
-    const loggedMinutes = Math.round(Number(item.durationMin) * completionRatio * 2) / 2;
+    const prescription = getExercisePrescription(exercise, item);
+    const setSeconds = setRecords.reduce((sum, set) => sum + window.BackInsights.estimateTargetSeconds({
+      ...prescription, sets: 1, reps: (prescription.mode === 'hold' ? set.seconds : set.reps) || prescription.reps
+    }), Math.max(0, setRecords.length - 1) * (prescription.restSec || 0));
+    const loggedMinutes = actualMinutes ?? Math.max(0.1, roundToTenth(setRecords.length ? setSeconds / 60 : item.durationMin));
     const estimate = estimateExercise(exercise, loggedMinutes || 0.5);
     const now = new Date();
     state.exerciseLogs.push({
       id: `${sessionId}:${index}`, sessionId, slotIndex: index, date: dateKey(now), time: now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
       title: exercise.name, exerciseId: exercise.id, focus: state.trainingFocus, minutes: loggedMinutes,
-      kcalLow: estimate.low, kcalHigh: estimate.high, sets: setRecords, demo: false
+      kcalLow: estimate.low, kcalHigh: estimate.high, sets: setRecords,
+      actualDuration: actualMinutes !== null,
+      backTarget: prescription.mode === 'duration' ? null : window.BackCoach.normalizeTarget(prescription),
+      demo: false
     });
     state.exerciseLogs = state.exerciseLogs.slice(-200);
     state.trainingLogs = state.trainingLogs.filter((log) => log.sessionId !== sessionId);
@@ -3666,29 +4550,29 @@ function toggleExerciseComplete(index) {
 }
 
 function updatePlanExerciseDuration(index, rawValue) {
+  const plan = [...getTrainingPlan()];
+  const item = plan[index];
+  const exercise = exerciseCatalog.find((entry) => entry.id === item?.id);
+  if (!exercise || state.activeWorkout
+    || state.exerciseLogs.some((entry) => entry.sessionId === state.trainingSessionId && entry.slotIndex === index)) return;
+  if (getExercisePrescription(exercise, item).mode !== 'duration') return;
+  const maxMinutes = 180;
   const minutes = Number(rawValue);
-  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 30) {
-    notify('单个动作时长请设置为 1–30 分钟。');
+  if (!Number.isFinite(minutes) || minutes < 0.1 || minutes > maxMinutes) {
+    notify(`请设置 0.1–${maxMinutes} 分钟的动作时长。`);
     const input = document.querySelector(`[data-plan-duration="${index}"]`);
-    if (input) input.value = String(getTrainingPlan()[index]?.durationMin || 4.5);
+    if (input) input.value = String(item.durationMin);
     return;
   }
-  const plan = [...getTrainingPlan()];
-  if (!plan[index] || state.exerciseLogs.some((log) => log.sessionId === state.trainingSessionId && log.slotIndex === index)) return;
-  plan[index] = { ...plan[index], durationMin: Math.round(minutes * 2) / 2 };
+  plan[index] = { ...item, durationMin: roundToTenth(minutes) };
+  if (window.TrainingProgram.estimatedMinutes(plan) > Number(state.trainingDuration) + 1e-8) {
+    notify('调整后的总用时超过可用时间，请缩短该动作或增加可用时间。');
+    document.querySelector(`[data-plan-duration="${index}"]`).value = String(item.durationMin);
+    return;
+  }
   state.trainingPlanItems = plan;
   persist();
-  const input = document.querySelector(`[data-plan-duration="${index}"]`);
-  const card = input?.closest('.training-step-card');
-  const exercise = exerciseCatalog.find((entry) => entry.id === plan[index].id);
-  if (input) input.value = String(plan[index].durationMin);
-  if (card && exercise) {
-    const estimate = estimateExercise(exercise, plan[index].durationMin);
-    card.querySelector('.training-step-side > strong').textContent = `${estimate.low}–${estimate.high}`;
-  }
-  const summary = planSummary(plan);
-  document.getElementById('planKcal').textContent = `${summary.low}–${summary.high}`;
-  document.getElementById('planMinutes').textContent = Math.round(summary.minutes);
+  renderTrainingPlan();
   renderExercises();
 }
 
@@ -3771,7 +4655,7 @@ function saveProfile(event) {
     budget: Number(formData.get('budget')),
     scene: String(formData.get('scene')),
     goalType: normalizeGoalType(String(formData.get('goalType') || state.profile.goalType || 'daily')),
-    universityName, campusName
+    universityName, campusName, communityCity: draftCommunityLocation(event.currentTarget).manualCity
   };
   state.campusId = schoolContext.campusId;
   state.scene = state.profile.scene;
@@ -3782,7 +4666,7 @@ function saveProfile(event) {
   state.profileOnboardingDismissed = true;
   state.goalSchemaVersion = PROFILE_GOAL_SCHEMA_VERSION;
   persist(); renderAll(); closeProfile();
-  notify('演示档案已更新。');
+  notify('档案已保存，社区已按学校与所在城市更新。');
 }
 
 function exportProfileData() {
@@ -3836,6 +4720,7 @@ function validateProfileBackup(payload) {
   profile.name = safeBackupText(profile.name, 8, '朋友') || '朋友';
   profile.universityName = safeBackupText(profile.universityName, 80);
   profile.campusName = safeBackupText(profile.campusName, 80);
+  profile.communityCity = safeBackupText(profile.communityCity, 30);
   profile.heightCm = validBackupNumber(profile.heightCm, 120, 220);
   profile.age = validBackupNumber(profile.age, 18, 100);
   profile.energySex = ['female', 'male', ''].includes(profile.energySex) ? profile.energySex : '';
@@ -3845,7 +4730,7 @@ function validateProfileBackup(payload) {
 
   const cleanDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
   const cleanSets = (sets) => Array.isArray(sets) ? sets.slice(0, 12).map((set) => ({
-    reps: validBackupNumber(set?.reps, 1, 200),
+    reps: validBackupNumber(set?.reps, 1, 200), seconds: validBackupNumber(set?.seconds, 1, 180), perSide: Boolean(set?.perSide),
     weightKg: validBackupNumber(set?.weightKg, 0, 300),
     completedAt: safeBackupText(set?.completedAt, 32)
   })) : [];
@@ -3863,7 +4748,7 @@ function validateProfileBackup(payload) {
       id: safeBackupText(log.id, 120), sessionId: safeBackupText(log.sessionId, 100), slotIndex: validBackupNumber(log.slotIndex, 0, 60, 0),
       date: log.date, time: safeBackupText(log.time, 12), title: safeBackupText(log.title, 80, '动作记录'), exerciseId: safeBackupText(log.exerciseId, 80),
       focus: safeBackupText(log.focus, 24), minutes: validBackupNumber(log.minutes, 0, 300, 0),
-      kcalLow: validBackupNumber(log.kcalLow, 0, 5000, 0), kcalHigh: validBackupNumber(log.kcalHigh, 0, 5000, 0), sets: cleanSets(log.sets), demo: Boolean(log.demo)
+      kcalLow: validBackupNumber(log.kcalLow, 0, 5000, 0), kcalHigh: validBackupNumber(log.kcalHigh, 0, 5000, 0), sets: cleanSets(log.sets), actualDuration: Boolean(log.actualDuration), backTarget: window.BackCoach.normalizeTarget(log.backTarget), demo: Boolean(log.demo)
     })) : [];
   const mealLogs = Array.isArray(source.mealLogs) ? source.mealLogs.slice(-50).filter((log) => log && cleanDate(log.date) && typeof log.id === 'string')
     .map((log) => ({
@@ -3879,15 +4764,18 @@ function validateProfileBackup(payload) {
       })) : []
     })) : [];
   const weightLog = Array.isArray(source.weightLog) ? source.weightLog.slice(-100).filter((log) => log && validBackupNumber(log.value, 35, 200) !== null)
-    .map((log) => ({ label: safeBackupText(log.label, 32), value: Number(log.value), note: safeBackupText(log.note, 80) })) : [];
+    .map((log) => ({ label: safeBackupText(log.label, 32), date: cleanDate(log.date) ? log.date : undefined, value: Number(log.value), note: safeBackupText(log.note, 80) })) : [];
 
   const today = dateKey(new Date());
   const sameDaySession = source.trainingSessionDate === today && typeof source.trainingSessionId === 'string'
     && /^[0-9]{4}-[0-9]{2}-[0-9]{2}-[A-Za-z0-9]{8}$/.test(source.trainingSessionId);
   const planItems = Array.isArray(source.trainingPlanItems) && source.trainingPlanItems.length <= 60
     ? source.trainingPlanItems.every((item) => item && typeof item.id === 'string' && exerciseCatalog.some((exercise) => exercise.id === item.id)
-      && validBackupNumber(item.durationMin, 1, 30) !== null)
-      ? source.trainingPlanItems.map((item) => ({ id: item.id, durationMin: Number(item.durationMin), round: validBackupNumber(item.round, 1, 40, 1) })) : null
+      && validBackupNumber(item.durationMin, 0.1, 180) !== null)
+      ? source.trainingPlanItems.map(item => ({
+        id: item.id, durationMin: Number(item.durationMin), round: validBackupNumber(item.round, 1, 40, 1),
+        ...(Object.hasOwn(item, 'target') ? { target: window.BackCoach.normalizeTarget(item.target) } : {})
+      })) : null
     : null;
   const restored = {
     ...freshState(), ...source, profile,
@@ -3898,7 +4786,7 @@ function validateProfileBackup(payload) {
     trainingFocus: Object.hasOwn(TRAINING_FOCUS_LABELS, source.trainingFocus) ? source.trainingFocus : 'full',
     trainingEquipment: ['bodyweight', 'band', 'dumbbell', 'gym', 'running'].includes(source.trainingEquipment) ? source.trainingEquipment : 'bodyweight',
     trainingDuration: [15, 20, 25, 30, 35, 40, 45, 50, 60].includes(Number(source.trainingDuration)) ? Number(source.trainingDuration) : 25,
-    trainingVariant: validBackupNumber(source.trainingVariant, 0, 10000, 0), trainingPlanItems: planItems,
+    trainingVariant: validBackupNumber(source.trainingVariant, 0, 10000, 0), trainingPlanItems: planItems, backTargets: window.BackCoach.normalizeTargets(source.backTargets),
     trainingLogs, exerciseLogs, mealLogs, weightLog,
     localMenuRecords: sanitizeLocalMenuRecords(source.localMenuRecords),
     energyTarget: validBackupNumber(source.energyTarget, 1000, 5000, 2000), energyMode: source.energyMode === 'manual' ? 'manual' : 'auto',
@@ -3949,43 +4837,63 @@ function addWeight() {
     return;
   }
   state.profile.weight = weight;
-  state.weightLog.push({ label: '今天', value: weight, note: '本地演示记录' });
-  state.weightLog = state.weightLog.slice(-8);
+  state.weightLog.push({ label: '今天', date: dateKey(new Date()), value: weight, note: '本地称重记录' });
+  state.weightLog = state.weightLog.slice(-100);
   persist(); renderAll();
   notify('体重记录已保存在当前浏览器。');
 }
 
 function bindEvents() {
+  document.getElementById('closeStoreDelivery').addEventListener('click', () => document.getElementById('storeDeliveryDialog').close());
+  document.getElementById('copyStoreDeliveryName').addEventListener('click', copyDeliveryStoreName);
+  document.getElementById('communityProfile').addEventListener('click', openProfile);
+  document.getElementById('homeCommunity').addEventListener('toggle', refreshCommunity);
+  document.getElementById('pageUnitSelect').addEventListener('change', ({ target }) => {
+    jumpToPageUnit(target.value);
+    target.value = '';
+  });
   document.addEventListener('click', (event) => {
+    const delivery = event.target.closest('[data-delivery-store]');
+    if (delivery) {
+      openDeliveryDialog(delivery);
+      return;
+    }
     if (event.target.closest('#welcomeMascot')) {
       playWelcomeMascotReaction();
       return;
     }
-    if (event.target.closest('#assistantWidgetToggle')) {
-      setAssistantDialogOpen(document.getElementById('assistantDialog').hidden);
+    const assistantToggle = event.target.closest('#assistantWidgetToggle, #assistantMobileOpen');
+    if (assistantToggle) {
+      setAssistantDialogOpen(document.getElementById('assistantDialog').hidden, assistantToggle);
       return;
     }
     if (event.target.closest('#assistantDialogClose')) {
       setAssistantDialogOpen(false);
-      document.getElementById('assistantWidgetToggle').focus();
+      return;
+    }
+    const menuLink = event.target.closest('[data-assistant-menu]');
+    if (menuLink) {
+      const meal = sisuMenuCatalog?.items?.find((item) => item.id === menuLink.dataset.assistantMenu);
+      if (!meal) return;
+      state.foodSceneFilter = 'campus';
+      state.foodSearch = meal.name;
+      document.getElementById('foodSearch').value = meal.name;
+      persist();
+      renderFoodGrid();
+      setAssistantDialogOpen(false);
+      navigate('food');
+      window.requestAnimationFrame(() => jumpToPageUnit('diningRecommendations'));
       return;
     }
     const unitButton = event.target.closest('[data-page-unit-target]');
-    if (unitButton) {
-      const target = document.getElementById(unitButton.dataset.pageUnitTarget);
-      if (target) {
-        let ancestor = target;
-        while (ancestor) {
-          if (ancestor.tagName === 'DETAILS') ancestor.open = true;
-          ancestor = ancestor.parentElement;
-        }
-        target.setAttribute('tabindex', '-1');
-        target.focus({ preventScroll: true });
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        document.querySelectorAll('#pageUnitNavItems [data-page-unit-target]').forEach((button) => {
-          button.setAttribute('aria-current', button === unitButton ? 'location' : 'false');
-        });
-      }
+    if (unitButton) jumpToPageUnit(unitButton.dataset.pageUnitTarget);
+    const assistantTrigger = event.target.closest('[data-open-assistant]');
+    if (assistantTrigger) setAssistantDialogOpen(true, assistantTrigger);
+    if (event.target.closest('[data-dining-logs]')) {
+      const logs = document.getElementById('diningLogs');
+      logs.open = true;
+      logs.querySelector('summary').focus({ preventScroll: true });
+      logs.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     const scrollButton = event.target.closest('[data-scroll-target]');
     if (scrollButton) {
@@ -3994,8 +4902,17 @@ function bindEvents() {
         navigate('today');
         window.requestAnimationFrame(() => document.getElementById(scrollButton.dataset.scrollTarget)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
       } else {
-        document.getElementById(scrollButton.dataset.scrollTarget)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const target = document.getElementById(scrollButton.dataset.scrollTarget);
+        const block = target?.id.startsWith('dining') || target?.id === 'campusMenuStoreList' ? 'start' : 'center';
+        target?.scrollIntoView({ behavior: 'smooth', block });
       }
+    }
+    const homeExercise = event.target.closest('[data-home-exercise]');
+    if (homeExercise) {
+      navigate('training');
+      window.BackCoach.showPreview(homeExercise.dataset.homeExercise);
+      window.requestAnimationFrame(() => jumpToPageUnit('backCoachShowcase'));
+      return;
     }
     const navButton = event.target.closest('[data-view-target]');
     if (navButton) {
@@ -4036,10 +4953,39 @@ function bindEvents() {
     if (event.target.closest('#logSourcedRecipe')) addSourcedRecipeToToday();
     const foodButton = event.target.closest('[data-food-select]');
     if (foodButton) selectFood(foodButton.dataset.foodSelect);
+    const mode = event.target.closest('[data-training-mode]');
+    if (mode && !mode.disabled && mode.dataset.trainingMode !== state.trainingFocus) {
+      const select = document.getElementById('trainingFocus');
+      select.value = mode.dataset.trainingMode;
+      select.dispatchEvent(new Event('change'));
+    }
+    if (event.target.closest('[data-coach-start]')) {
+      const guided = document.getElementById('guidedSession');
+      if (guided.querySelector('[data-guided-start]')) startGuidedWorkout();
+      if (state.activeWorkout?.collapsed) {
+        state.activeWorkout.collapsed = false;
+        persist();
+        renderGuidedWorkout();
+      }
+      guided.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    if (event.target.closest('[data-back-config]')) {
+      const panel = document.getElementById('backCoachTargets');
+      panel.open = true;
+      panel.querySelector('summary').focus({ preventScroll: true });
+      panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    if (event.target.closest('[data-back-consult]')) openBackConsult();
+    if (event.target.closest('[data-back-apply]')) applyBackConsult();
+    if (event.target.closest('[data-back-undo]')) undoBackConsult();
+    const modelButton = event.target.closest('[data-back-model]');
+    if (modelButton) void explainBackConsult(modelButton);
+    const nutritionConfirm = event.target.closest('[data-nutrition-confirm]');
+    if (nutritionConfirm) confirmNutritionCoachMeal(nutritionConfirm);
     const promptButton = event.target.closest('[data-prompt]');
     if (promptButton) {
       const input = document.getElementById('assistantInput');
-      setAssistantDialogOpen(true);
+      setAssistantDialogOpen(true, promptButton);
       input.value = promptButton.dataset.prompt;
       runAssistant(input.value);
       input.value = '';
@@ -4070,7 +5016,47 @@ function bindEvents() {
     const completeButton = event.target.closest('[data-complete-exercise]');
     if (completeButton) toggleExerciseComplete(Number(completeButton.dataset.completeExercise));
     if (event.target.closest('[data-guided-start]')) startGuidedWorkout();
-    if (event.target.closest('[data-guided-set]')) recordGuidedSet();
+    const backRow = event.target.closest('[data-back-record]');
+    if (backRow) recordBackSet(Number(backRow.dataset.backRecord));
+    if (event.target.closest('[data-back-pause-rest]')) toggleBackRest();
+    if (event.target.closest('[data-back-new-session]')) {
+      startNewTrainingSession();
+      persist();
+      renderTrainingPlan();
+      renderExercises();
+    }
+    const previousButton = event.target.closest('[data-back-use-history]');
+    if (previousButton) {
+      const group = previousButton.closest('[data-back-target]');
+      const previous = previousExercisePerformance(group.dataset.backTarget)?.sets;
+      if (previous?.length) {
+        const first = previous[0];
+        group.querySelector('[name="sets"]').value = Math.min(6, previous.length);
+        const repsField = group.querySelector('[name="reps"]');
+        repsField.value = Math.max(1, Math.min(Number(repsField.max), Number(first.seconds ?? first.reps) || Number(repsField.value)));
+        const weightField = group.querySelector('[name="weightKg"]');
+        if (weightField) weightField.value = first.weightKg ?? '';
+      }
+    }
+    if (event.target.closest('[data-work-clock]')) toggleWorkClock();
+    if (event.target.closest('[data-action-clock]')) toggleActionClock();
+    if (event.target.closest('[data-guided-end-early]') && state.activeWorkout) {
+      const index = nextIncompleteExerciseIndex();
+      if (state.activeWorkout.setsByIndex[index]?.length) {
+        completeGuidedAction(index, true);
+        if (nextIncompleteExerciseIndex() === index) return;
+      }
+      if (state.exerciseLogs.some((entry) => entry.sessionId === state.trainingSessionId)) {
+        state.activeWorkout.closingEarly = true;
+        persist();
+        renderGuidedWorkout();
+      }
+    }
+    if (event.target.closest('[data-guided-keep-going]') && state.activeWorkout) {
+      state.activeWorkout.closingEarly = false;
+      persist();
+      renderGuidedWorkout();
+    }
     if (event.target.closest('[data-guided-skip-rest]')) skipGuidedRest();
     const guidedComplete = event.target.closest('[data-guided-complete]');
     if (guidedComplete) completeGuidedAction(Number(guidedComplete.dataset.guidedComplete));
@@ -4099,35 +5085,76 @@ function bindEvents() {
   });
 
   document.addEventListener('change', (event) => {
+    const nutritionPicker = event.target.closest('[data-nutrition-portion]');
+    if (nutritionPicker) refreshNutritionCoachCard(nutritionPicker.closest('[data-nutrition-meal]'));
     const portionInput = event.target.closest('[data-nutrition-grams]');
     if (portionInput) updateNutritionPortion(portionInput);
     const recipeGramsInput = event.target.closest('[data-recipe-grams]');
     if (recipeGramsInput) updateSourcedRecipeIngredient(recipeGramsInput);
     const planDurationInput = event.target.closest('[data-plan-duration]');
     if (planDurationInput) updatePlanExerciseDuration(Number(planDurationInput.dataset.planDuration), planDurationInput.value);
-    const guidedDraft = event.target.closest('[data-guided-draft]');
-    if (guidedDraft && state.activeWorkout) {
-      const index = Number(guidedDraft.dataset.guidedIndex);
-      const value = guidedDraft.value.trim() ? Number(guidedDraft.value) : null;
-      if (value !== null && (!Number.isFinite(value) || value < 0 || value > (guidedDraft.dataset.guidedDraft === 'reps' ? 200 : 300))) {
-        notify(guidedDraft.dataset.guidedDraft === 'reps' ? '次数请填写 1–200。' : '负重请填写 0–300 kg。');
-        renderGuidedWorkout();
-        return;
-      }
-      state.activeWorkout.drafts ||= {};
-      state.activeWorkout.drafts[index] ||= { reps: null, weightKg: null };
-      state.activeWorkout.drafts[index][guidedDraft.dataset.guidedDraft] = value;
-      persist();
-    }
-    const guidedRest = event.target.closest('[data-guided-rest]');
-    if (guidedRest && state.activeWorkout) {
-      state.activeWorkout.restDurationSec = Number(guidedRest.value);
-      persist();
-    }
   });
   document.addEventListener('input', (event) => {
+    const setInput = event.target.closest('[data-back-input]');
+    const actualTime = event.target.closest('[data-actual-minutes], [data-strength-minutes]');
+    const active = state.activeWorkout;
+    if (actualTime && active) {
+      const index = active.currentIndex;
+      const key = actualTime.hasAttribute('data-strength-minutes') ? 'actionClock' : 'workClock';
+      if (active[key]?.index !== index) active[key] = { index, started: 0, elapsed: 0 };
+      active[key].manual = actualTime.value;
+      persist();
+    }
+    if (setInput && active && !setInput.disabled) {
+      const key = `${active.currentIndex}:${setInput.dataset.backRow}`;
+      active.backDrafts ||= {};
+      active.backDrafts[key] ||= {};
+      active.backDrafts[key][setInput.dataset.backInput] = setInput.value;
+      persist();
+    }
     const recipeGramsInput = event.target.closest('[data-recipe-grams]');
     if (recipeGramsInput) previewSourcedRecipeIngredient(recipeGramsInput);
+  });
+
+  const backConsultForm = document.getElementById('backConsultForm');
+  backConsultForm.addEventListener('submit', generateBackConsult);
+  backConsultForm.addEventListener('input', () => {
+    backConsultProposal = null;
+    document.getElementById('backConsultResult').innerHTML = coachUndoButton();
+  });
+  document.getElementById('backCoachTargetForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (state.activeWorkout || state.exerciseLogs.some((log) => log.sessionId === state.trainingSessionId)) return;
+    const plan = getTrainingPlan();
+    const changed = new Map();
+    for (const group of event.currentTarget.querySelectorAll('[data-back-target]')) {
+      const values = Object.fromEntries([...group.querySelectorAll('input, select')].map((field) => [field.name, field.value]));
+      const target = window.BackCoach.normalizeTarget(values);
+      if (!target) { notify('请检查训练设置中的组数、次数、负重和休息。'); return; }
+      const id = group.dataset.backTarget;
+      const item = plan.find(slot => slot.id === id);
+      const exercise = exerciseCatalog.find(entry => entry.id === id);
+      const before = window.BackCoach.normalizeTarget(getExercisePrescription(exercise, item));
+      if (JSON.stringify(before) !== JSON.stringify(target)) changed.set(id, target);
+    }
+    if (!changed.size) return;
+    const edited = plan.map(item => {
+      const target = changed.get(item.id);
+      if (!target) return item;
+      const exercise = exerciseCatalog.find(entry => entry.id === item.id);
+      return window.TrainingProgram.strengthSlot(item.id, getExercisePrescription(exercise, { target }));
+    });
+    const needed = window.TrainingProgram.estimatedMinutes(edited);
+    if (needed > Number(state.trainingDuration) + 1e-8) {
+      notify(`这套设置约需 ${Math.ceil(needed)} 分钟，请减少组数或增加可用时间。`);
+      return;
+    }
+    state.trainingPlanItems = edited;
+    state.backTargets = { ...state.backTargets, ...Object.fromEntries(changed) };
+    persist();
+    renderTrainingPlan();
+    renderExercises();
+    notify('训练设置已应用，开始跟练即可逐组记录。');
   });
 
   document.getElementById('openProfile').addEventListener('click', openProfile);
@@ -4142,8 +5169,19 @@ function bindEvents() {
   document.getElementById('onboardingForm').addEventListener('submit', saveOnboarding);
   for (const schoolId of ['onboardUniversity', 'profileUniversity']) {
     const schoolInput = document.getElementById(schoolId);
+    const form = schoolInput.form;
     schoolInput.addEventListener('input', () => refreshCampusSuggestions(schoolInput));
     schoolInput.addEventListener('focus', () => refreshCampusSuggestions(schoolInput));
+    schoolInput.addEventListener('change', () => refreshCampusSuggestions(schoolInput));
+    form.elements.communityCity.addEventListener('input', (event) => {
+      resetCommunityCityDraft(form, event.target.value);
+      syncCommunityCityField(form, { fill: false });
+    });
+    form.elements.communityCity.addEventListener('blur', () => syncCommunityCityField(form));
+    form.querySelector('[data-reset-community-city]').addEventListener('click', () => {
+      resetCommunityCityDraft(form, '');
+      syncCommunityCityField(form);
+    });
   }
   document.getElementById('onboardingModal').addEventListener('click', (event) => { if (event.target.id === 'onboardingModal') closeOnboarding(); });
   document.addEventListener('keydown', (event) => {
@@ -4265,19 +5303,32 @@ async function init() {
   document.addEventListener('error', (event) => {
     const image = event.target;
     if (!(image instanceof HTMLImageElement) || !image.classList.contains('meal-card-photo')) return;
-    if (!image.dataset.photoFallback) return;
+    const diningPhotoNote = image.parentElement.querySelector('.dining-meal-photo-note');
+    if (!image.dataset.photoFallback) {
+      if (diningPhotoNote) {
+        image.remove();
+        diningPhotoNote.textContent = '暂无照片';
+        diningPhotoNote.hidden = false;
+      }
+      return;
+    }
     image.src = image.dataset.photoFallback;
     image.removeAttribute('data-photo-fallback');
     image.alt += ' · 菜型示意';
     const caveat = image.parentElement.querySelector('.home-sisu-meal-source');
     if (caveat) caveat.textContent += ' · 配图为菜型示意';
+    if (diningPhotoNote) {
+      diningPhotoNote.textContent = '菜型示意';
+      diningPhotoNote.hidden = false;
+    }
   }, true);
   try {
-    const [foodResponse, sourcedFoodResponse, exerciseResponse, campusDirectoryResponse, universityResponse, sisuMenuResponse] = await Promise.all([
-      fetch('./demo-foods.json?v=20261021-campus-gap-v2'), fetch('./sourced-foods.json?v=20261016-sourced-foods-v1'), fetch('./demo-exercises.json?v=20261015-photo-gym-run-v1'),
+    const [foodResponse, sourcedFoodResponse, exerciseResponse, campusDirectoryResponse, universityResponse, sisuMenuResponse, communityCityResponse] = await Promise.all([
+      fetch('./demo-foods.json?v=20261021-campus-gap-v2'), fetch('./sourced-foods.json?v=20261016-sourced-foods-v1'), fetch('./demo-exercises.json?v=all-training-v4'),
       fetch('./campus-directory.json?v=20261029-university-profile-v1'),
       fetch('./universities-2026.json?v=20261101-national-schools-v1').catch(() => null),
-      fetch('./sisu-meituan-menu-20261104-nutrition-v1.json?v=20261104-sisu-nutrition-estimates-v4').catch(() => null)
+      fetch('./sisu-meituan-menu-20261104-nutrition-v1.json?v=20261104-sisu-nutrition-estimates-v4').catch(() => null),
+      fetch('./community-school-cities.json?v=1').catch(() => null)
     ]);
     if (!foodResponse.ok || !sourcedFoodResponse.ok || !exerciseResponse.ok || !campusDirectoryResponse.ok) throw new Error('演示数据文件无法读取');
     foods = await foodResponse.json();
@@ -4286,6 +5337,13 @@ async function init() {
     campusDirectory = await campusDirectoryResponse.json();
     try { sisuMenuCatalog = sisuMenuResponse?.ok ? await sisuMenuResponse.json() : null; } catch (_) { sisuMenuCatalog = null; }
     try { universityDirectory = universityResponse?.ok ? await universityResponse.json() : null; } catch (_) { universityDirectory = null; }
+    try {
+      if (communityCityResponse?.ok) communitySchoolCities = (await communityCityResponse.json()).citiesBySchool || {};
+    } catch (_) { communitySchoolCities = {}; }
+    document.getElementById('communityCitySuggestions').replaceChildren(
+      ...[...new Set(Object.values(communitySchoolCities))].sort((a, b) => a.localeCompare(b, 'zh-CN'))
+        .map((city) => new Option(city, city))
+    );
     if (state.profileOnboardingDone && isSisuSchoolName(state.profile.universityName)
       && (state.campusId !== 'sisu-songjiang' || state.profile.campusName !== '松江校区')) {
       state.campusId = 'sisu-songjiang';
@@ -4296,7 +5354,27 @@ async function init() {
     refreshCampusSuggestions(document.getElementById('profileUniversity'));
     renderAll();
     renderPageUnitNav('today');
-    if (new URLSearchParams(window.location.search).get('view') === 'stores') {
+    const requestedView = new URLSearchParams(window.location.search).get('view');
+    if (requestedView === 'nutrition-coach') {
+      setAssistantDialogOpen(true);
+    } else if (requestedView === 'home') {
+      navigate('today');
+    } else if (requestedView === 'community') {
+      navigate('today');
+      requestAnimationFrame(() => jumpToPageUnit('homeCommunity'));
+    } else if (['today', 'food', 'calories', 'training', 'progress'].includes(requestedView)) {
+      navigate(requestedView);
+    } else if (requestedView === 'back') {
+      openBackCoach();
+    } else if (requestedView === 'exercise-library') {
+      navigate('training');
+      requestAnimationFrame(() => jumpToPageUnit('trainingExerciseLibrary'));
+    } else if (requestedView === 'delivery') {
+      navigate('food');
+      const menuVisible = !document.getElementById('campusMarketplaceMenu').hidden;
+      requestAnimationFrame(() => document.getElementById(menuVisible ? 'campusMenuStoreList' : 'diningNearby')
+        .scrollIntoView({ block: 'start', behavior: 'instant' }));
+    } else if (requestedView === 'stores') {
       navigate('food');
       const menu = document.getElementById('campusMarketplaceMenu');
       const firstStore = menu?.querySelector('details');

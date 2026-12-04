@@ -1,0 +1,744 @@
+#view-training {
+  --training-surface: #f2f7f3;
+  --training-selected: #e4efe6;
+  --training-warm: #f7f1e8;
+  --training-olive: #3a654f;
+  --training-deep: #20362d;
+  --training-stage: #eef6f1;
+  --training-stage-paper: #f8fbf8;
+  --training-stage-border: #d2e2d8;
+  --training-line: var(--edition-border, #e0e8df);
+}
+
+#view-training .page-intro {
+  padding: clamp(12px, 2vw, 28px) 0 clamp(15px, 2.2vw, 24px);
+}
+
+#view-training .page-intro h1 {
+  margin-top: 8px;
+  color: var(--edition-ink, #20362d);
+  font: 690 clamp(34px, 4.25vw, 60px)/1.16 var(--edition-heading, var(--serif));
+  letter-spacing: -.04em;
+}
+
+#view-training .page-intro h1 em {
+  color: var(--training-olive);
+}
+
+#view-training .page-intro p {
+  max-width: 58ch;
+  margin-top: 12px;
+  color: var(--edition-muted, #5f685c);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+#view-training .coach-showcase {
+  margin-bottom: 20px;
+  padding: clamp(15px, 3.2vw, 35px);
+  border: 1px solid var(--training-line);
+  border-radius: 20px;
+  background: linear-gradient(145deg, var(--edition-paper, #fffefa) 25%, #f7fbf7);
+  color: var(--edition-ink, #20362d);
+  box-shadow: 0 8px 24px #263c2d0b;
+}
+
+#view-training .coach-showcase-layout {
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.15fr);
+  gap: clamp(15px, 2.8vw, 34px);
+  align-items: start;
+}
+
+#view-training .coach-showcase-layout > div:first-child {
+  min-width: 0;
+  align-self: center;
+}
+
+#view-training .coach-showcase h2 {
+  margin: 8px 0 12px;
+  color: var(--edition-ink, #20362d);
+  font: 680 clamp(25px, 3vw, 36px)/1.2 var(--edition-heading, var(--serif));
+  letter-spacing: -.025em;
+}
+
+#view-training .coach-showcase .card-index {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--training-olive);
+  font: 650 12px var(--sans);
+  letter-spacing: .03em;
+}
+
+#view-training .coach-showcase .card-index::before {
+  width: 6px;
+  height: 6px;
+  background: var(--training-olive);
+  border-radius: 50%;
+  content: '';
+}
+
+#view-training .coach-showcase-layout p {
+  max-width: 36ch;
+  margin-bottom: 12px;
+  color: var(--edition-muted, #5f685c);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+#view-training .coach-mode-switch,
+#view-training .coach-moves,
+#view-training .coach-actions {
+  gap: 6px;
+}
+
+#view-training .coach-mode-switch {
+  margin: 15px 0 10px;
+}
+
+#view-training .coach-mode-switch button,
+#view-training .coach-moves button,
+#view-training .coach-actions .coach-link {
+  min-height: 38px;
+  padding: 7px 11px;
+  border: 1px solid var(--training-line);
+  border-radius: 9px;
+  background: var(--edition-paper, #fffdf8);
+  color: var(--training-deep);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+#view-training .coach-mode-switch button {
+  min-height: 33px;
+  padding: 6px 9px;
+  border-color: var(--training-line);
+  border-radius: 7px;
+  background: var(--edition-paper, #fffdf8);
+  font-size: 12px;
+}
+
+#view-training .coach-mode-switch button[aria-pressed="true"] {
+  border-color: #becbb6;
+  background: var(--training-selected);
+  color: #36533b;
+  font-weight: 700;
+}
+
+#view-training .coach-moves button[aria-pressed="true"] {
+  border-color: #becbb6;
+  background: var(--training-selected);
+  color: #36533b;
+  font-weight: 700;
+}
+
+#view-training .coach-actions .coach-link:first-child {
+  border-color: var(--training-olive);
+  background: var(--training-olive);
+  color: #fff;
+}
+
+#view-training .coach-actions .coach-link:first-child:hover {
+  background: #435c43;
+}
+
+#view-training .coach-actions [data-back-consult] {
+  border-color: #e8dac6;
+  background: var(--training-warm);
+  color: #694f37;
+}
+
+#view-training .coach-mode-switch button:hover:not([aria-pressed="true"]),
+#view-training .coach-moves button:hover:not([aria-pressed="true"]),
+#view-training .coach-actions .coach-link:not(:first-child):hover {
+  border-color: #c3ccb8;
+  background: #eff2e9;
+}
+
+#view-training .coach-showcase :is(button, summary):focus-visible {
+  outline: 2px solid var(--training-olive);
+  outline-offset: 2px;
+}
+
+#view-training #backCoachStage {
+  min-width: 0;
+}
+
+#view-training .training-plan-head .training-program-summary {
+  color: var(--training-deep);
+  font-weight: 700;
+  line-height: 1.55;
+}
+
+#view-training :is(.exercise-diagram, .coach-figure) {
+  padding: clamp(8px, 1.3vw, 15px);
+  border: 1px solid var(--training-stage-border);
+  border-radius: 15px;
+  background: var(--training-stage);
+}
+
+#view-training .exercise-diagram-toolbar {
+  margin: 0;
+  padding: 0 0 9px;
+  border-radius: 0;
+  border: 0;
+  background: none;
+}
+
+#view-training .exercise-diagram :is(figcaption, .exercise-diagram-steps) {
+  padding: 0 3px;
+  color: #476052;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+#view-training :is(.exercise-motion-note, .exercise-diagram figcaption strong) {
+  color: var(--training-deep);
+}
+
+#view-training .exercise-motion-note {
+  font-size: 13px;
+}
+
+#view-training .exercise-diagram-steps {
+  margin-top: 7px;
+}
+
+#view-training .exercise-diagram-steps i { color: #5c7868; }
+#view-training .exercise-diagram-steps b { background: #dceadf; color: #305644; }
+
+#view-training [data-motion-toggle] {
+  min-height: 40px;
+  padding: 6px 13px;
+  border: 1px solid var(--training-olive);
+  border-radius: 9px;
+  background: var(--training-olive);
+  color: #f9fdf9;
+  font-size: 13px;
+}
+
+#view-training [data-motion-toggle]::before { color: #d8ece0; }
+#view-training [data-motion-toggle][aria-pressed="true"] {
+  border-color: #c0d6c8;
+  background: #e0eee4;
+  color: #2c5744;
+}
+#view-training [data-motion-toggle][aria-pressed="true"]::before { color: inherit; }
+
+#view-training .exercise-diagram-svg { display: block; overflow: hidden; }
+#view-training .diagram-panel { fill: var(--training-stage-paper); stroke: #cdded3; }
+#view-training .diagram-svg-label { fill: #476556; font: 650 20px var(--sans); }
+:is(#view-training, .home-exercise-art) .diagram-ground { stroke: #a4b5a8; }
+:is(#view-training, .home-exercise-art) .diagram-prop { stroke: #687f72; stroke-width: 2.6; }
+:is(#view-training, .home-exercise-art) .diagram-accent { stroke: #9a5e43; stroke-width: 2.7; }
+.diagram-frame .diagram-mat { fill: #c4d9c9; }
+.diagram-frame .diagram-track { fill: none; stroke: #a1b9a9; stroke-width: 1; stroke-dasharray: 8 5; }
+.diagram-frame .diagram-wall { fill: #e7eee7; stroke: #a3b8aa; stroke-width: 1.5; }
+.diagram-frame .diagram-padding { fill: #88a292; stroke: #5e7769; stroke-width: 1; }
+.diagram-frame .diagram-weight { fill: #405a4e; stroke: #405a4e; stroke-width: 2; }
+#view-training .diagram-arrow { stroke: #426b54; }
+#view-training .diagram-arrow-disc { fill: #dfece3; stroke: var(--training-stage-paper); }
+
+#view-training .exercise-diagram.is-playing .diagram-panel-start {
+  animation-name: training-panel-focus;
+}
+
+#view-training .exercise-diagram.is-playing .diagram-panel-end {
+  animation-name: training-panel-focus;
+  animation-delay: -1s;
+}
+
+@keyframes training-panel-focus {
+  0%, 40%, 100% { stroke: #79a890; stroke-width: 2; }
+  50%, 90% { stroke: #cdded3; stroke-width: 1.2; }
+}
+
+#view-training .coach-motion {
+  padding: 6px 8px 0;
+  border: 1px solid var(--training-stage-border);
+  border-radius: 11px;
+  background: radial-gradient(ellipse at 50% 88%, #e7f1e9, var(--training-stage-paper) 74%);
+}
+
+#view-training .coach-motion-label {
+  padding: 6px 8px 0;
+  color: #375746;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#view-training .coach-motion-label span {
+  color: #63866f;
+}
+
+#view-training .coach-svg {
+  max-height: 245px;
+}
+
+#view-training .coach-svg-grip { stroke: #354f43; }
+#view-training .coach-svg-machine { stroke: #637a6e; }
+#view-training .coach-svg-floor { stroke: #a2b5a7; }
+#view-training .coach-svg-cable { stroke: #758c7f; }
+
+#view-training .coach-motion-tools button {
+  min-height: 35px;
+  padding: 5px 11px;
+  border-color: var(--training-stage-border);
+  background: var(--training-stage-paper);
+  color: #345645;
+  font-size: 13px;
+}
+
+#view-training .coach-motion-tools button[aria-pressed="true"] {
+  border-color: #83ab95;
+  background: #deeee3;
+  color: #284c3a;
+  font-weight: 650;
+}
+
+#view-training .coach-figure figcaption h3 {
+  margin-top: 12px;
+  color: var(--training-deep);
+  font: 680 20px/1.26 var(--edition-heading, var(--serif));
+}
+
+#view-training .coach-cues {
+  color: #476052;
+  font-size: 13px;
+}
+
+#view-training .muscle-map {
+  padding: clamp(11px, 2vw, 17px);
+  border-color: var(--training-line);
+  border-radius: 14px;
+  background: var(--edition-paper, #fffdf8);
+}
+
+#view-training .coach-showcase .muscle-map {
+  margin-top: 17px;
+  row-gap: 9px;
+}
+
+#view-training .muscle-map-heading {
+  flex-wrap: wrap;
+}
+
+#view-training .muscle-map-heading strong {
+  color: var(--edition-ink, #20362d);
+  font: 690 19px/1.3 var(--edition-heading, var(--serif));
+}
+
+#view-training .muscle-map-view {
+  background: var(--training-stage-paper);
+  border: 1px solid var(--training-stage-border);
+}
+
+#view-training :is(.muscle-map-heading small, .muscle-map-view span, .muscle-map-group) { color: #546653; }
+#view-training .muscle-map-body { fill: #e7eee7; stroke: #8a9e90; }
+#view-training .muscle-map-lines { stroke: #a4b3a7; }
+
+#view-training .muscle-map-region.primary {
+  fill: #5d795d;
+}
+
+#view-training .muscle-map-region.assist {
+  fill: #b68857;
+}
+
+#view-training .muscle-map-group button {
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 7px;
+}
+
+#view-training .muscle-map-group button.primary {
+  border-color: #c4d1be;
+  background: var(--training-selected);
+  color: #36563d;
+}
+
+#view-training .muscle-map-group button.assist {
+  border-color: #decbb0;
+  background: #f5eee0;
+  color: #6d4f30;
+}
+
+#view-training .muscle-map-group button:focus-visible {
+  outline-color: #536b50;
+}
+
+#view-training .muscle-map p[data-muscle-description] {
+  margin: 0;
+  max-width: none;
+  color: #506052;
+  font-size: 13px;
+}
+
+#view-training :is(.training-controls, .training-plan-card, .coach-targets, .exercise-library-fold) {
+  border: 1px solid var(--edition-border, #e1dfd3);
+  border-radius: 20px;
+  background: var(--edition-paper, #fffdf8);
+  box-shadow: 0 6px 18px #263c2d0b;
+}
+
+#view-training .training-controls {
+  gap: clamp(8px, 1.5vw, 16px);
+  padding: clamp(13px, 2.1vw, 21px);
+  margin-bottom: 16px;
+}
+
+#view-training .training-controls label {
+  color: var(--edition-muted, #5f685c);
+  font-size: 13px;
+  font-weight: 640;
+}
+
+#view-training .training-controls select,
+#view-training .training-controls button {
+  min-height: 42px;
+  border-color: #d8dfce;
+  border-radius: 8px;
+  color: var(--edition-ink, #20362d);
+  font-size: 13px;
+}
+
+#view-training .training-controls select:focus-visible {
+  outline: 2px solid #536b50;
+  outline-offset: 2px;
+}
+
+#view-training .training-plan-card {
+  padding: clamp(13px, 2.5vw, 28px);
+}
+
+#view-training .training-plan-head h2,
+#view-training .exercise-library-section h2 {
+  margin: 3px 0 7px;
+  color: var(--edition-ink, #20362d);
+  font: 650 clamp(24px, 3.3vw, 39px)/1.18 var(--edition-heading, var(--serif));
+}
+
+#view-training .training-plan-head p {
+  color: var(--edition-muted, #5f685c);
+  font-size: 13px;
+}
+
+#view-training .training-calorie {
+  padding: 9px 12px;
+  border-color: #e4d6c0;
+  background: var(--training-warm);
+}
+
+#view-training .training-calorie strong {
+  color: #705232;
+  font: 680 clamp(19px, 2.4vw, 33px)/1.1 var(--edition-heading, var(--serif));
+  font-variant-numeric: tabular-nums;
+}
+
+#view-training .training-calorie span,
+#view-training .training-plan-meta span {
+  color: var(--edition-muted, #5f685c);
+  font-size: 12px;
+}
+
+#view-training .training-plan-meta span { border-color: #e2e3d7; background: #f1f3eb; }
+#view-training .training-plan-meta span:first-child { border-color: #d2dfcc; background: #e8eee1; }
+
+#view-training .guided-session-launch {
+  border-color: var(--training-line);
+  border-radius: 13px;
+  background: var(--training-surface);
+}
+
+#view-training :is(.guided-session-launch, .guided-session-finished) strong {
+  color: var(--edition-ink, #20362d);
+  font: 680 clamp(17px, 2vw, 23px)/1.35 var(--edition-heading, var(--serif));
+}
+
+#view-training :is(.guided-session-launch, .guided-session-finished) small,
+#view-training .guided-kicker {
+  color: var(--edition-muted, #5f685c);
+  font-size: 12px;
+}
+
+#view-training :is(.guided-session-launch, .guided-session-active) .primary-button {
+  border-radius: 9px;
+  background: var(--training-olive);
+  color: var(--edition-paper, #fffdf8);
+  font-size: 13px;
+}
+
+#view-training :is(.guided-session-launch, .guided-session-active) .primary-button:hover {
+  background: #435c43;
+}
+
+#view-training .guided-session-active {
+  border-color: var(--training-line);
+  border-radius: 14px;
+}
+
+#view-training .guided-session-bar {
+  background: var(--training-surface);
+}
+
+#view-training .guided-session-bar > div:first-child {
+  flex-wrap: wrap;
+}
+
+#view-training .guided-session-bar > div:first-child :is(strong, small),
+#view-training .guided-session-active .text-button {
+  color: var(--training-olive);
+  font-size: 13px;
+}
+
+#view-training .guided-session-clock strong,
+#view-training .coach-duration-clock {
+  color: var(--edition-ink, #20362d);
+  font-size: 19px;
+}
+
+#view-training .guided-session-bar .guided-dock-pulse,
+.guided-session-dock .guided-dock-pulse {
+  background: #71956b;
+  box-shadow: 0 0 0 4px #71956b29;
+}
+
+#view-training .guided-current-copy h3 {
+  font: 680 23px/1.2 var(--edition-heading, var(--serif));
+}
+
+#view-training .guided-current-copy > :is(p, small) {
+  color: var(--edition-muted, #5f685c);
+  font-size: 13px;
+}
+
+#view-training .guided-current-visual {
+  border-color: var(--training-line);
+  background: var(--training-surface);
+}
+
+#view-training .guided-current-visual:has(.coach-figure) {
+  background: var(--training-stage);
+}
+
+#view-training .coach-duration-entry,
+#view-training .coach-rest-bar {
+  background: var(--training-surface);
+}
+
+#view-training .training-step-card {
+  border-color: var(--edition-border, #e1dfd3);
+  border-radius: 12px;
+  background: #fcfcf7;
+}
+
+#view-training .training-step-card.is-guided-current {
+  border-color: #afc1a9;
+  box-shadow: inset 3px 0 #6c8869;
+}
+
+#view-training .training-step-index {
+  border-color: var(--training-line);
+  background: var(--training-surface);
+  color: var(--training-olive);
+}
+
+#view-training .training-step-title h3 {
+  color: var(--edition-ink, #20362d);
+  font: 670 clamp(16px, 1.9vw, 22px)/1.27 var(--edition-heading, var(--serif));
+}
+
+#view-training :is(.training-dose, .training-howto, .training-details, .training-step-title > span, .training-estimate-note, .training-checkin p) {
+  color: var(--edition-muted, #5f685c);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+#view-training .training-step-side strong {
+  color: var(--training-olive);
+  font-size: 15px;
+}
+
+#view-training .training-step-side button {
+  min-height: 35px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  #view-training :is(.coach-actions .coach-link, .coach-motion-tools button, [data-motion-toggle]) {
+    transition: background .18s ease, border-color .18s ease, transform .18s ease;
+  }
+
+  #view-training :is(.coach-actions .coach-link, .coach-motion-tools button, [data-motion-toggle]):hover {
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #view-training :is(.coach-actions .coach-link, .coach-motion-tools button, [data-motion-toggle]) { transition: none; }
+  #view-training .exercise-diagram.is-playing :is(.diagram-panel-start, .diagram-panel-end, .diagram-arrow-disc) { animation: none; }
+}
+
+#view-training .training-complete-button:hover,
+#view-training .training-complete-button.is-complete {
+  border-color: var(--training-olive);
+  background: var(--training-olive);
+  color: var(--edition-paper, #fffdf8);
+}
+
+#view-training .training-checkin h3 {
+  color: var(--edition-ink, #20362d);
+  font: 680 20px/1.3 var(--edition-heading, var(--serif));
+}
+
+#view-training .exercise-library-fold summary,
+#view-training .coach-targets summary {
+  color: var(--edition-ink, #20362d);
+  font-size: 14px;
+}
+
+#view-training .exercise-library-toolbar .segmented button.selected {
+  border-color: #c4d1be;
+  background: var(--training-selected);
+  color: var(--training-olive);
+}
+
+#view-training .disclaimer {
+  color: var(--edition-muted, #5f685c);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.back-consult {
+  border-color: var(--edition-border, #e1dfd3);
+  background: var(--edition-paper, #fffdf8);
+  border-radius: 20px;
+  box-shadow: 0 22px 64px #19392f3d;
+}
+
+.back-consult-header h2 {
+  color: var(--edition-ink, #20362d);
+  font: 680 27px/1.2 var(--edition-heading, var(--serif));
+}
+
+.back-consult-header span {
+  color: var(--edition-muted, #5f685c);
+}
+
+.back-consult .back-consult-suggestion {
+  border-color: #dce4d3;
+  background: #f2f5ed;
+}
+
+.back-consult .back-consult-suggestion input {
+  accent-color: #536b50;
+}
+
+.guided-session-dock {
+  border-color: var(--edition-border, #e1dfd3);
+  border-radius: 13px;
+  background: var(--edition-paper, #fffdf8);
+}
+
+.guided-session-dock button {
+  min-height: 38px;
+  border-radius: 8px;
+  background: #536b50;
+  font-size: 12px;
+}
+
+.guided-session-dock strong {
+  color: var(--edition-ink, #20362d);
+  font-size: 12px;
+}
+
+.guided-session-dock small {
+  color: var(--edition-muted, #5f685c);
+  font-size: 11px;
+}
+
+/* A saved drag position may sit over the dock. Keep its action available. */
+body:not(:has(.assistant-widget.is-open)) .guided-session-dock:not([hidden]) {
+  z-index: 41;
+}
+
+body:has(.guided-session-dock:not([hidden])) .assistant-widget-toggle {
+  bottom: 88px;
+}
+
+@media (max-width: 760px) {
+  #view-training .coach-showcase-layout,
+  #view-training .guided-current-exercise:has(.coach-figure) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #view-training .coach-showcase {
+    border-radius: 19px;
+  }
+
+  #view-training .coach-showcase .muscle-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #view-training .coach-showcase .muscle-map-figures {
+    grid-row: auto;
+  }
+
+  #view-training .coach-moves {
+    margin-bottom: 13px;
+  }
+
+  #view-training .coach-actions .coach-link {
+    min-height: 41px;
+    font-size: 12px;
+  }
+
+  #view-training .training-controls select {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 700px) {
+  #view-training .coach-mode-switch { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+  #view-training .coach-mode-switch button { padding-inline: 3px; white-space: normal; text-wrap: balance; }
+  #view-training :is(.coach-mode-switch button, .coach-moves button, .coach-actions .coach-link, [data-motion-toggle], .coach-motion-tools button, .muscle-map-group button, .training-step-side button) {
+    min-height: 44px;
+  }
+  #view-training .diagram-svg-label { font-size: 17px; }
+}
+
+@media (max-width: 440px) {
+  #view-training .page-intro h1 {
+    font-size: min(34px, 8vw);
+  }
+
+  #view-training .page-intro p {
+    font-size: 13px;
+  }
+
+  #view-training .training-plan-head {
+    gap: 9px;
+  }
+
+  #view-training .training-calorie {
+    padding: 8px;
+  }
+
+  #view-training .training-plan-head p {
+    font-size: 12px;
+  }
+
+  #view-training .guided-session-launch {
+    align-items: flex-start;
+    gap: 9px;
+  }
+
+  #view-training .guided-session-bar {
+    gap: 6px;
+  }
+
+  #view-training .guided-session-bar > div:first-child small {
+    font-size: 11px;
+  }
+}

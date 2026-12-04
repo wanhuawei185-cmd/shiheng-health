@@ -1,0 +1,791 @@
+/* Energy and progress use the recorded data as their primary visual. */
+#view-calories,
+#view-progress {
+  --dashboard-ink: var(--edition-ink, #20362d);
+  --dashboard-muted: var(--edition-muted, #526157);
+  --dashboard-paper: var(--edition-paper, #fffdf8);
+  --dashboard-border: var(--edition-border, #e1dfd3);
+  --dashboard-surface: #f7f5ee;
+  --dashboard-sage-surface: #eef2e8;
+  --dashboard-clay-surface: #f8eee6;
+  --dashboard-heading: var(--edition-heading, var(--serif));
+  --dashboard-numeric: 'Avenir Next', 'DIN Alternate', var(--sans);
+  --dashboard-clay: #934b35;
+  --dashboard-sage: #536b50;
+  --dashboard-forest: #345a45;
+  --dashboard-olive: #75603e;
+  --dashboard-action: var(--dashboard-forest);
+  --dashboard-pad: clamp(16px, 2vw, 30px);
+  --dashboard-gap: clamp(12px, 1.4vw, 20px);
+  container-type: inline-size;
+}
+
+#view-calories > .page-intro,
+#view-progress > .page-intro {
+  margin-bottom: var(--dashboard-gap);
+  padding: clamp(22px, 3.5vw, 47px) var(--dashboard-pad);
+  border: 1px solid var(--dashboard-border);
+  border-radius: var(--edition-radius, 20px);
+  box-shadow: 0 7px 18px rgba(32, 54, 45, .05);
+}
+
+#view-calories > .page-intro {
+  background: linear-gradient(112deg, var(--dashboard-paper) 20%, #f0eee1);
+}
+
+#view-progress > .page-intro {
+  background: linear-gradient(112deg, var(--dashboard-paper) 20%, var(--dashboard-sage-surface));
+}
+
+:is(#view-calories, #view-progress) > .page-intro .eyebrow,
+:is(#view-calories, #view-progress) .card-index {
+  display: none;
+}
+
+:is(#view-calories, #view-progress) > .page-intro h1 {
+  margin: 0;
+  color: var(--dashboard-ink);
+  font: 650 clamp(35px, 5.6cqi, 68px)/1.15 var(--dashboard-heading);
+  letter-spacing: -.06em;
+  text-wrap: balance;
+}
+
+:is(#view-calories, #view-progress) > .page-intro h1 em {
+  color: var(--dashboard-action);
+}
+
+:is(#view-calories, #view-progress) > .page-intro p {
+  max-width: 46em;
+  margin-top: 10px;
+  color: var(--dashboard-muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+:is(#view-calories, #view-progress) .card-surface {
+  min-width: 0;
+  padding: var(--dashboard-pad);
+  border: 1px solid var(--dashboard-border);
+  border-radius: var(--edition-radius, 20px);
+  background: var(--dashboard-paper);
+  box-shadow: 0 7px 18px rgba(32, 54, 45, .045);
+}
+
+:is(#view-calories, #view-progress) :is(h2, .compact-heading h3) {
+  margin: 0;
+  color: var(--dashboard-ink);
+  font: 650 clamp(24px, 3.2cqi, 34px)/1.25 var(--dashboard-heading);
+  letter-spacing: -.035em;
+}
+
+:is(#view-calories, #view-progress) .disclaimer {
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+:is(#view-calories, #view-progress) :is(button, input, select, summary):focus-visible {
+  outline: 2px solid var(--dashboard-action);
+  outline-offset: 3px;
+}
+
+#view-calories .calorie-dashboard {
+  margin-bottom: var(--dashboard-gap);
+}
+
+#view-calories .calorie-dashboard-head p,
+#view-calories .nutrition-dashboard-head p {
+  margin: 6px 0 0;
+  color: var(--dashboard-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+#view-calories .calorie-mark {
+  width: 50px;
+  height: 50px;
+  flex: 0 0 50px;
+  border: 1px solid #e8d9cb;
+  border-radius: 14px;
+  background: var(--dashboard-clay-surface);
+  color: var(--dashboard-clay);
+  box-shadow: none;
+}
+
+#view-calories .calorie-mark svg {
+  width: 27px;
+  height: 27px;
+}
+
+#view-calories .calorie-main-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 17px;
+}
+
+#view-calories .calorie-stat {
+  gap: 7px;
+  padding: clamp(12px, 2.5cqi, 24px);
+  border-color: var(--dashboard-border);
+  border-radius: 13px;
+  background: var(--dashboard-surface);
+}
+
+#view-calories .calorie-intake-stat {
+  --energy-card-value: var(--dashboard-clay);
+  --energy-card-label: #754b40;
+  border-color: #e8d9cb;
+  background: var(--dashboard-clay-surface);
+}
+
+#view-calories .calorie-burn-stat {
+  --energy-card-value: var(--dashboard-sage);
+  --energy-card-label: #485f47;
+  border-color: #dce4d3;
+  background: var(--dashboard-sage-surface);
+}
+
+#view-calories .calorie-stat > span {
+  color: var(--energy-card-label, var(--dashboard-muted));
+  font-size: 13px;
+  font-weight: 650;
+}
+
+#view-calories .calorie-stat > strong {
+  display: block;
+  color: var(--energy-card-value, var(--dashboard-ink));
+  font-family: var(--dashboard-numeric);
+  font-size: clamp(21px, 3.4cqi, 33px);
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+
+#view-calories .calorie-stat:is(.calorie-intake-stat, .calorie-burn-stat) > strong {
+  font-size: clamp(28px, 5.7cqi, 56px);
+}
+
+#view-calories .calorie-stat > strong small {
+  display: inline-block;
+  margin-left: .4em;
+  color: var(--energy-card-label, var(--dashboard-muted));
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+#view-calories :is(.calorie-stat-detail, .calorie-caveat, .energy-target-note) {
+  color: var(--energy-card-label, var(--dashboard-muted));
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+#view-calories .calorie-progress-track {
+  height: 7px;
+  background: #934b3526;
+}
+
+#view-calories .calorie-progress-track i {
+  background: var(--dashboard-clay);
+}
+
+#view-calories .calorie-stat-detail b { color: inherit; }
+
+#view-calories .calorie-macros {
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin-top: 4px;
+  padding: 12px 0 4px;
+  color: var(--dashboard-muted);
+  font-size: 13px;
+}
+
+#view-calories .calorie-macros strong {
+  color: var(--dashboard-ink);
+  font-size: 13px;
+  text-align: start;
+}
+
+#view-calories .calorie-manual-entry {
+  gap: 8px;
+  padding: 12px;
+  border-color: var(--dashboard-border);
+  background: var(--dashboard-surface);
+}
+
+#view-calories .calorie-manual-entry strong {
+  color: var(--dashboard-ink);
+  font-size: 14px;
+}
+
+#view-calories .calorie-manual-entry small {
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+#view-calories :is(.calorie-manual-entry input, .energy-target-control input) {
+  min-height: 42px;
+  border-color: var(--dashboard-border);
+  border-radius: 7px;
+  color: var(--dashboard-ink);
+  font-size: 15px;
+}
+
+#view-calories :is(.calorie-manual-entry button, .energy-mode-toggle),
+#view-progress #addWeight {
+  min-height: 42px;
+  padding: 0 13px;
+  border: 1px solid var(--dashboard-action);
+  border-radius: 8px;
+  background: var(--dashboard-action);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+#view-calories .energy-mode-toggle {
+  background: transparent;
+  color: var(--dashboard-action);
+}
+
+#view-calories :is(.energy-mode-toggle, .calorie-link):hover {
+  background: #e7eddf;
+}
+
+#view-calories .nutrition-dashboard {
+  margin-bottom: var(--dashboard-gap);
+}
+
+#view-calories .energy-target-control {
+  min-width: 0;
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+#view-calories .energy-target-control input[readonly] {
+  background: var(--dashboard-sage-surface);
+}
+
+#view-calories .nutrition-comparison {
+  gap: 9px;
+}
+
+#view-calories .nutrition-meter {
+  --meter-color: var(--dashboard-clay);
+  --meter-bg: var(--dashboard-surface);
+  padding: 12px;
+  border-color: var(--dashboard-border);
+  border-radius: 11px;
+  background: var(--meter-bg);
+}
+
+#view-calories .nutrition-meter-carbs { --meter-color: var(--dashboard-clay); --meter-bg: var(--dashboard-clay-surface); }
+#view-calories .nutrition-meter-protein { --meter-color: var(--dashboard-sage); --meter-bg: var(--dashboard-sage-surface); }
+#view-calories .nutrition-meter-fat { --meter-color: var(--dashboard-olive); --meter-bg: #f3efe4; }
+
+#view-calories .nutrition-meter-top {
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+#view-calories .nutrition-meter-top strong {
+  color: var(--dashboard-ink);
+  font-size: 14px;
+}
+
+#view-calories .nutrition-meter-top > b {
+  color: var(--meter-color);
+  font: 650 23px/1.15 var(--dashboard-numeric);
+  font-variant-numeric: tabular-nums;
+}
+
+#view-calories :is(.nutrition-meter-top small, .nutrition-meter-foot) {
+  color: var(--dashboard-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+#view-calories .nutrition-meter-foot {
+  flex-wrap: wrap;
+}
+
+#view-calories .nutrition-meter-track { background: #59684425; }
+#view-calories .nutrition-meter .nutrition-meter-track span { background: var(--meter-color); }
+
+#view-calories .nutrition-impact {
+  padding: 12px 14px;
+  border-inline-start-color: var(--dashboard-sage);
+  border-radius: 0 9px 9px 0;
+  background: var(--dashboard-surface);
+}
+
+#view-calories .nutrition-impact strong {
+  color: var(--dashboard-ink);
+  font-size: 14px;
+}
+
+#view-calories :is(.nutrition-impact p, .nutrition-impact small) {
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+#view-calories .nutrition-source-tools {
+  border-color: var(--dashboard-border);
+  border-radius: 10px;
+  background: var(--dashboard-surface);
+}
+
+#view-calories .nutrition-source-tools > summary strong {
+  color: var(--dashboard-ink);
+  font-size: 14px;
+}
+
+#view-calories .nutrition-source-tools > summary span {
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+#view-calories :is(.sourced-food-intro, .sourced-food-rights, .nutrition-reference-note, .sourced-recipe-builder > p) {
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+#view-calories .sourced-recipe-builder {
+  border-color: var(--dashboard-border);
+  background: var(--dashboard-sage-surface);
+}
+
+#view-calories :is(.sourced-recipe-add > button, .sourced-recipe-log) {
+  min-height: 42px;
+  background: var(--dashboard-action);
+  color: #fff;
+  font-size: 13px;
+}
+
+#view-calories .calorie-record-grid {
+  gap: var(--dashboard-gap);
+}
+
+#view-calories .calorie-record-heading {
+  border-color: var(--dashboard-border);
+}
+
+#view-calories .calorie-record-heading h2 {
+  font-size: 23px;
+}
+
+#view-calories .calorie-record-icon {
+  flex-shrink: 0;
+}
+
+#view-calories .intake-icon { background: var(--dashboard-clay-surface); color: var(--dashboard-clay); }
+#view-calories .burn-icon { background: var(--dashboard-sage-surface); color: var(--dashboard-sage); }
+
+#view-calories .calorie-record-list {
+  min-height: 64px;
+  align-content: start;
+}
+
+#view-calories .calorie-record-list li strong {
+  color: var(--dashboard-ink);
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#view-calories :is(.calorie-record-list li small, .calorie-empty) {
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+#view-calories .calorie-record-list li > b {
+  color: var(--dashboard-action);
+  font: 650 14px/1.3 var(--dashboard-numeric);
+  text-align: end;
+}
+
+#view-calories .calorie-link {
+  min-height: 44px;
+  gap: 8px;
+  border-color: var(--dashboard-border);
+  background: var(--dashboard-surface);
+  color: var(--dashboard-action);
+  font-size: 13px;
+}
+
+/* Progress groups current values and goals, then leads with the weight plot. */
+#view-progress .profile-goals-summary {
+  gap: 9px;
+  margin-bottom: var(--dashboard-gap);
+}
+
+#view-progress .profile-goal-metric {
+  --metric-value: var(--dashboard-forest);
+  min-width: 0;
+  min-height: 0;
+  gap: 6px;
+  padding: clamp(12px, 2.5cqi, 22px);
+  border-color: #dce4d3;
+  border-radius: 12px;
+  background: var(--dashboard-sage-surface);
+}
+
+#view-progress .profile-goal-metric:nth-child(n+3) {
+  --metric-value: #8a6044;
+  border-color: var(--dashboard-border);
+  background: var(--dashboard-paper);
+}
+
+#view-progress :is(.profile-goal-metric > span, .profile-goal-metric > small) {
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+#view-progress .profile-goal-metric > span {
+  font-weight: 650;
+}
+
+#view-progress .profile-goal-metric > strong {
+  color: var(--metric-value);
+  font: 650 clamp(27px, 4.5cqi, 46px)/1.12 var(--dashboard-numeric);
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+
+#view-progress .profile-goal-metric > strong small {
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+#view-progress .progress-overview {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, .8fr);
+  gap: var(--dashboard-gap);
+}
+
+#view-progress .progress-summary {
+  display: grid;
+  align-content: center;
+  margin: 0;
+  border-color: var(--dashboard-border);
+  background: var(--dashboard-paper);
+}
+
+#view-progress .progress-week-label {
+  margin-bottom: 12px;
+  color: var(--dashboard-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+#view-progress .summary-big {
+  margin-top: 0;
+  color: var(--dashboard-muted);
+  font-size: 14px;
+}
+
+#view-progress .summary-big strong {
+  color: var(--dashboard-forest);
+  font: 650 clamp(38px, 7cqi, 69px)/1 var(--dashboard-numeric);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+#view-progress :is(.summary-line, .weekly-energy, .progress-summary p) {
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+#view-progress :is(.summary-line, .weekly-energy) strong {
+  color: var(--dashboard-ink);
+  font-size: 14px;
+}
+
+#view-progress .progress-bar {
+  height: 7px;
+  background: #e5e9dd;
+}
+
+#view-progress .progress-bar span {
+  background: var(--dashboard-sage);
+}
+
+#view-progress .weight-card {
+  height: auto;
+  margin: 0;
+  border-color: var(--dashboard-border);
+  background: var(--dashboard-paper);
+  box-shadow: 0 7px 18px rgba(32, 54, 45, .05);
+}
+
+#view-progress .weight-card .compact-heading {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+#view-progress .weight-card .compact-heading h3 { color: var(--dashboard-ink); }
+
+#view-progress .trend-chip {
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--dashboard-sage-surface);
+  color: var(--dashboard-ink);
+  font-size: 11px;
+}
+
+#view-progress .trend-chip b {
+  color: var(--dashboard-forest);
+}
+
+#view-progress .chart-wrap {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  height: auto;
+  padding: 0;
+  margin-top: 16px;
+}
+
+#view-progress .chart-y-labels {
+  position: relative;
+  inset: auto;
+  grid-area: 1 / 1;
+  display: block;
+  color: var(--dashboard-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+#view-progress .chart-y-labels span {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+}
+
+#view-progress .chart-y-labels span:nth-child(1) { top: 13.6364%; }
+#view-progress .chart-y-labels span:nth-child(2) { top: 45.4545%; }
+#view-progress .chart-y-labels span:nth-child(3) { top: 77.2727%; }
+
+#view-progress .weight-chart {
+  grid-area: 1 / 2;
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 600 / 220;
+}
+
+#view-progress .chart-gridline {
+  stroke: #d9ddd0;
+  vector-effect: non-scaling-stroke;
+}
+
+#view-progress #chartFill stop {
+  stop-color: #aabf9d;
+}
+
+#view-progress .chart-line {
+  stroke: var(--dashboard-forest);
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+#view-progress .chart-point {
+  fill: var(--dashboard-clay);
+  stroke: var(--dashboard-paper);
+  vector-effect: non-scaling-stroke;
+}
+
+#view-progress .chart-x-labels {
+  grid-area: 2 / 2;
+  gap: 4px;
+  padding: 0;
+  color: var(--dashboard-muted);
+  font-size: 11px;
+}
+
+#view-progress .chart-x-labels:has(> :only-child) {
+  justify-content: center;
+}
+
+#view-progress .chart-foot {
+  margin-top: 11px;
+  color: var(--dashboard-muted);
+  font-size: 11px;
+}
+
+#view-progress .adjustment-card {
+  gap: 13px;
+  padding: var(--dashboard-pad);
+  margin-top: var(--dashboard-gap);
+  border: 1px solid #dce4d3;
+  border-radius: var(--edition-radius, 20px);
+  background: var(--dashboard-sage-surface);
+  color: var(--dashboard-ink);
+}
+
+#view-progress .adjustment-icon {
+  border-color: #cbd9c2;
+  color: var(--dashboard-forest);
+}
+
+#view-progress .adjustment-stamp {
+  display: none;
+}
+
+#view-progress .adjustment-card h2 {
+  color: var(--dashboard-ink);
+  font-size: clamp(20px, 3.2cqi, 31px);
+}
+
+#view-progress .adjustment-card p {
+  margin-top: 7px;
+  color: var(--dashboard-muted);
+  font-size: 13px;
+}
+
+#view-progress .weekly-log {
+  margin-top: var(--dashboard-gap);
+}
+
+#view-progress .weekly-log .compact-heading {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#view-progress #addWeight:hover,
+#view-calories .calorie-manual-entry button:hover {
+  background: var(--dashboard-ink);
+}
+
+#view-progress .training-log-entry,
+#view-progress .log-entry {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--dashboard-surface);
+}
+
+#view-progress .training-log-entry strong {
+  color: var(--dashboard-ink);
+  font-size: 14px;
+  white-space: normal;
+}
+
+#view-progress :is(.training-log-date, .training-log-entry small, .training-log-empty, .log-entry span, .log-entry small) {
+  color: var(--dashboard-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+#view-progress .training-log-entry > b {
+  color: var(--dashboard-forest);
+  font: 650 14px/1.3 var(--dashboard-numeric);
+}
+
+#view-progress .log-entry strong {
+  color: var(--dashboard-ink);
+  font: 650 19px/1.2 var(--dashboard-numeric);
+  font-variant-numeric: tabular-nums;
+}
+
+#view-progress .log-entry.is-empty {
+  border-color: var(--dashboard-border);
+  background: transparent;
+}
+
+@container (max-width: 600px) {
+  #view-progress .progress-overview,
+  #view-calories .calorie-record-grid {
+    grid-template-columns: 1fr;
+  }
+
+  #view-progress .profile-goals-summary,
+  #view-progress .checkin-log {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #view-progress .weight-card {
+    min-height: 0;
+  }
+
+  #view-calories .nutrition-dashboard-head {
+    display: grid;
+    gap: 12px;
+  }
+
+  #view-calories .energy-target-tools {
+    justify-content: flex-start;
+  }
+}
+
+@container (max-width: 440px) {
+  #view-calories .calorie-manual-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  #view-calories .calorie-manual-entry > div {
+    grid-column: 1 / -1;
+  }
+
+  #view-calories .calorie-manual-entry input {
+    width: 100%;
+  }
+
+  #view-calories .nutrition-comparison {
+    grid-template-columns: 1fr;
+  }
+
+  #view-calories .nutrition-meter-top > div {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  #view-calories .nutrition-meter-foot {
+    display: flex;
+  }
+}
+
+/* The base app uses mobile-wide strong rules, so restore metric hierarchy here. */
+@media (max-width: 700px) {
+  :is(#view-calories, #view-progress) > .page-intro h1 {
+    font-size: clamp(31px, 8vw, 44px) !important;
+  }
+
+  :is(#view-calories, #view-progress) > .page-intro h1 em {
+    font-size: inherit !important;
+  }
+
+  #view-calories .calorie-stat > strong {
+    font-size: 22px !important;
+  }
+
+  #view-calories .calorie-stat:is(.calorie-intake-stat, .calorie-burn-stat) > strong {
+    font-size: clamp(25px, 7vw, 37px) !important;
+  }
+
+  #view-calories .calorie-stat > strong b,
+  #view-progress .profile-goal-metric > strong > span {
+    font-size: inherit !important;
+  }
+
+  #view-calories .calorie-stat > strong small,
+  #view-progress .profile-goal-metric > strong small {
+    font-size: 11px !important;
+  }
+
+  #view-progress .profile-goal-metric > strong {
+    font-size: clamp(26px, 7vw, 34px) !important;
+  }
+
+  #view-progress .summary-big strong {
+    font-size: 49px !important;
+  }
+
+  #view-progress :is(.chart-y-labels, .chart-x-labels) span {
+    font-size: 10px !important;
+  }
+
+  #view-calories :is(.calorie-stat-detail, .calorie-caveat, .calorie-record-list li small),
+  #view-progress :is(.profile-goal-metric > small, .training-log-entry small, .chart-foot) {
+    font-size: 12px !important;
+  }
+}
