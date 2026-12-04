@@ -19,4 +19,6 @@ MIT 许可只覆盖拾衡原创应用代码和项目说明，不会改变下列�
 
 `demo-exercises.json` 中动作说明由本项目整理，MET 活动强度区间为一般估算，参考 [2024 Adult Compendium of Physical Activities](https://pacompendium.com/adult-compendium/)。此处不是该 Compendium 数据库的完整复制；请勿把估算区间理解为个人实测消耗。
 
+`assets/menu-photos/` 中的上外菜品图片来自 2026-11-04 商家菜单快照，文件名对应菜单中的菜品编号。图片缩放并转为 WebP，原始图像归相应权利人所有。
+
 `assets/video-meals/` 为拾衡演示制作的示意图。

@@ -1258,7 +1258,7 @@ function sisuMealPhotoMarkup(item, priority = false) {
   return mealPhotoTemplate({
     name: item.name,
     photo: sisuMenuImagePath(item),
-    illustration: mealCategoryPhoto(item.name),
+    illustration: STATIC_PUBLIC_SITE ? '' : mealCategoryPhoto(item.name),
     priority
   });
 }
@@ -1625,7 +1625,7 @@ function renderMealPicks() {
     const options = sisuHomepageMenuCandidates({ budget: state.budget, limit: 2 });
     intro.textContent = `${goalPresentation.label}：${goalPresentation.basis}`;
     footnote.textContent = STATIC_PUBLIC_SITE
-      ? '上外菜单快照价 · 图片为菜型示意 · 营养为估算'
+      ? (options.every(sisuMenuImagePath) ? '上外菜单快照 · 价格及营养仅供参考' : '上外菜单快照价 · 部分图片为菜型示意 · 营养为估算')
       : '菜单截图价 · 图片营养估算待核对';
     moreChoices.innerHTML = '更多上外餐品 <b>→</b>';
     if (!options.length) {
@@ -5327,7 +5327,7 @@ async function init() {
       fetch('./demo-foods.json?v=20261021-campus-gap-v2'), fetch('./sourced-foods.json?v=20261016-sourced-foods-v1'), fetch('./demo-exercises.json?v=all-training-v4'),
       fetch('./campus-directory.json?v=20261029-university-profile-v1'),
       fetch('./universities-2026.json?v=20261101-national-schools-v1').catch(() => null),
-      fetch('./sisu-meituan-menu-20261104-nutrition-v1.json?v=20261104-sisu-nutrition-estimates-v4').catch(() => null),
+      fetch('./sisu-meituan-menu-20261104-nutrition-v1.json?v=20261204-sisu-matched-photos').catch(() => null),
       fetch('./community-school-cities.json?v=1').catch(() => null)
     ]);
     if (!foodResponse.ok || !sourcedFoodResponse.ok || !exerciseResponse.ok || !campusDirectoryResponse.ok) throw new Error('演示数据文件无法读取');
