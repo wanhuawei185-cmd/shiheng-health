@@ -22,3 +22,5 @@ MIT 许可只覆盖拾衡原创应用代码和项目说明，不会改变下列�
 `assets/menu-photos/` 中的上外菜品图片来自 2026-11-04 商家菜单快照，文件名对应菜单中的菜品编号。图片缩放并转为 WebP，原始图像归相应权利人所有。
 
 `assets/video-meals/` 为拾衡演示制作的示意图。
+
+`assets/meituan-sisu-20261104/` 与 `assets/meituan-sisu/screenshot-crops/` 内的菜单菜品裁切图与 2026-12-07 本机基线一致。菜品编号和图片路径以同版菜单 JSON 为准，原始图像归相应权利人所有。

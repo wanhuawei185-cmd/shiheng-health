@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-public-demo="true">
+<html lang="zh-CN" data-public-demo="true" data-release="2026-12-07">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,8 +8,8 @@
     <title>拾衡 · 你的 AI 营养师与训练师</title>
     <link rel="stylesheet" href="./styles.css?v=sisu-home-photos-v2" />
     <link rel="stylesheet" href="./back-coach.css?v=nutrition-coach-v1" />
-    <link rel="stylesheet" href="./edition.css?v=9" />
-    <link rel="stylesheet" href="./dining.css?v=8" />
+    <link rel="stylesheet" href="./edition.css?v=10" />
+    <link rel="stylesheet" href="./dining.css?v=20261207-pages" />
     <link rel="stylesheet" href="./edition-training.css?v=9" />
     <link rel="stylesheet" href="./edition-dashboards.css?v=4" />
     <link rel="stylesheet" href="./community.css?v=12" />
@@ -78,6 +78,7 @@
                 <button type="button" data-open-assistant aria-haspopup="dialog" aria-controls="assistantDialog" aria-expanded="false"><span aria-hidden="true">✦</span> 让小拾安排</button>
                 <button type="button" data-view-target="food">挑选餐食 <span aria-hidden="true">→</span></button>
                 <button type="button" data-view-target="training">去训练 <span aria-hidden="true">→</span></button>
+                <button type="button" data-page-unit-target="homeCommunity" aria-controls="homeCommunity">校园论坛 <span aria-hidden="true">↓</span></button>
               </div>
             </div>
             <button class="welcome-visual" id="welcomeMascot" type="button" aria-label="点一下欢迎界面的小拾，看看它的回应">
@@ -321,18 +322,18 @@
                 <label class="scan-upload-button primary-button" for="mealPhotoInput"><span>从相册选择</span><b>↗</b></label>
                 <input id="mealCameraInput" class="scan-file-input" type="file" accept="image/*" capture="environment" aria-label="直接拍摄餐食照片" />
                 <button class="scan-camera-button outline-button" id="openMealCamera" type="button">现在拍一张</button>
-                <button class="primary-button analyze-photo-button" id="analyzeMealPhoto" type="button" disabled>开始估算 <span>↗</span></button>
-                <button class="outline-button" id="focusMealPhoto" type="button" disabled>裁剪中心后重试</button>
+                <button class="primary-button analyze-photo-button" id="analyzeMealPhoto" type="button" hidden disabled>开始估算 <span>↗</span></button>
+                <button class="outline-button" id="focusMealPhoto" type="button" hidden disabled>裁剪中心后重试</button>
                 <button class="outline-button" id="clearMealPhoto" type="button" disabled>清除</button>
               </div>
-              <p class="photo-privacy-note">照片仅在当前浏览器预览。网页版可从推荐餐食直接记录摄入。</p>
+              <p class="photo-privacy-note">网页版支持照片预览。要识别食物并估算营养，请使用同版的 Mac 本机版。</p>
             </div>
             <div class="photo-preview-shell" id="photoPreviewShell">
               <div class="photo-preview-empty" id="photoPreviewEmpty"><span>＋</span><strong>一张餐食照片</strong><small>尽量从上方拍清楚整份餐食；复杂摆盘可只拍主菜</small></div>
               <img id="mealPhotoPreview" alt="所选餐食照片预览" hidden />
             </div>
-            <div class="photo-status" id="photoStatus" role="status" aria-live="polite">正在检查本机识别服务配置…</div>
-            <a class="photo-config-link outline-button" id="photoConfigLink" href="/configure" hidden>连接 OpenAI API →</a>
+            <div class="photo-status" id="photoStatus" role="status" aria-live="polite">网页版可预览照片。</div>
+            <a class="photo-config-link outline-button" href="https://github.com/wanhuawei185-cmd/shiheng-health/releases/download/v2026.12.07/shiheng-macos-20261207.zip">下载同版 Mac 拍照识别 ↓</a>
             <div class="nutrition-result" id="nutritionResult" aria-live="polite" hidden></div>
             
           </section>
@@ -590,7 +591,7 @@
         </form>
         <p class="assistant-privacy-note">小拾在当前浏览器读取你的记录，使用本地规则提供饮食和训练建议。</p>
         <details class="assistant-settings"><summary>演示与隐私设置</summary>
-          <div class="assistant-demo-control"><button type="button" id="localDemoToggle" aria-pressed="false">本地演示模式 <span id="localDemoState">关闭</span></button><p>GitHub Pages 体验版使用浏览器本地规则。</p></div>
+          <div class="assistant-demo-control"><button type="button" id="localDemoToggle" aria-pressed="false">本地演示模式 <span id="localDemoState">关闭</span></button><p>网页版使用浏览器本地规则。</p></div>
         </details>
         <details class="agent-execution-details" id="agentExecutionDetails" hidden><summary>查看这次如何安排</summary>
           <ol class="agent-execution-trace" id="agentExecutionTrace" aria-label="本次智能体执行步骤" hidden></ol>
@@ -653,7 +654,7 @@
     <script src="./training-program.js?v=1"></script>
     <script src="./nutrition-coach.js?v=1"></script>
     <datalist id="communityCitySuggestions"></datalist>
-    <script src="./community.js?v=20261204-github"></script>
-    <script src="./app.js?v=20261204-matched-photos"></script>
+    <script src="./community.js?v=20261207-pages"></script>
+    <script src="./app.js?v=20261207-v18"></script>
   </body>
 </html>

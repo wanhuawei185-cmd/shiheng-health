@@ -1258,7 +1258,7 @@ function sisuMealPhotoMarkup(item, priority = false) {
   return mealPhotoTemplate({
     name: item.name,
     photo: sisuMenuImagePath(item),
-    illustration: STATIC_PUBLIC_SITE ? '' : mealCategoryPhoto(item.name),
+    illustration: mealCategoryPhoto(item.name),
     priority
   });
 }
@@ -1625,7 +1625,7 @@ function renderMealPicks() {
     const options = sisuHomepageMenuCandidates({ budget: state.budget, limit: 2 });
     intro.textContent = `${goalPresentation.label}：${goalPresentation.basis}`;
     footnote.textContent = STATIC_PUBLIC_SITE
-      ? (options.every(sisuMenuImagePath) ? '上外菜单快照 · 价格及营养仅供参考' : '上外菜单快照价 · 部分图片为菜型示意 · 营养为估算')
+      ? '上外菜单快照价 · 图片为菜型示意 · 营养为估算'
       : '菜单截图价 · 图片营养估算待核对';
     moreChoices.innerHTML = '更多上外餐品 <b>→</b>';
     if (!options.length) {
@@ -1636,17 +1636,13 @@ function renderMealPicks() {
     target.innerHTML = options.map((item) => {
       const estimate = sisuMenuNutritionEstimate(item);
       const price = sisuMenuObservedPrice(item);
-      const recognizedTitle = String(estimate.recognizedTitle || '').trim();
-      const titleMismatch = recognizedTitle && recognizedTitle !== item.name;
-      const macro = (label, value, className) => `<span class="meal-macro ${className}"><small>${label}</small><strong>${Math.round(Number(value))}g</strong></span>`;
       return `<article class="home-sisu-meal">
-        ${sisuMealPhotoMarkup(item, true)}
+        <div class="home-sisu-meal-art">${sisuMealPhotoMarkup(item, true)}</div>
         <div class="home-sisu-meal-body">
-          <span class="home-sisu-meal-source">上外菜单快照 · ${escapeHTML(item.storeName)}</span>
           <strong class="home-sisu-meal-name">${escapeHTML(item.name)}</strong>
-          <div class="home-sisu-meal-energy"><b>${Number(estimate.kcalLow)}–${Number(estimate.kcalHigh)} kcal</b><span>图片估算</span><strong>¥${price.toFixed(1)}</strong></div>
-          <div class="meal-macros" aria-label="图片估算的碳水、蛋白质和脂肪">${macro('碳水', estimate.carbsG, 'carbs')}${macro('蛋白质', estimate.proteinG, 'protein')}${macro('脂肪', estimate.fatG, 'fat')}</div>
-          <small class="home-sisu-meal-caveat">${titleMismatch ? `图片识别为「${escapeHTML(recognizedTitle)}」，请核对 · ` : ''}图片估算仅供参考，确认吃了再记录</small>
+          <span class="home-sisu-meal-source">${escapeHTML(item.storeName)}</span>
+          <div class="home-sisu-meal-energy"><b>${Number(estimate.kcalLow)}–${Number(estimate.kcalHigh)} kcal</b><strong>¥${price.toFixed(1)}</strong></div>
+          ${renderMacroComposition([estimate.carbsG, estimate.proteinG, estimate.fatG], 'home')}
           <div class="meal-store-actions">${renderSisuMenuLogButton(item)}${renderDeliveryButton(item.storeName, item.campus)}</div>
         </div>
       </article>`;
@@ -1834,19 +1830,19 @@ function diningIllustration(name) {
 function renderDiningCampusCard(item) {
   const price = sisuMenuObservedPrice(item);
   const estimate = sisuMenuNutritionEstimate(item);
-  const nutrients = [
-    ['碳水', estimate.carbsG, 'carbs'], ['蛋白质', estimate.proteinG, 'protein'], ['脂肪', estimate.fatG, 'fat']
-  ];
   const image = sisuMealPhotoMarkup(item);
   const photoNote = sisuMenuImagePath(item) ? '<span class="dining-meal-photo-note" hidden></span>' :
     `<span class="dining-meal-photo-note">${image ? '菜型示意' : '暂无照片'}</span>`;
   return `<article class="dining-meal-card">
     <div class="dining-meal-art">${image}${photoNote}</div>
     <div class="dining-meal-body">
-      <h3>${escapeHTML(item.name)}</h3><p class="dining-meal-store">${escapeHTML(item.storeName)}</p>
+      <header class="dining-meal-heading">
+        <div><h3>${escapeHTML(item.name)}</h3><p class="dining-meal-store">${escapeHTML(item.storeName)}</p></div>
+        <p class="dining-meal-price"><strong>¥${Number(price).toFixed(1)}</strong><small>快照价</small></p>
+      </header>
       <p class="dining-meal-energy"><strong>${Number(estimate.kcalLow)}–${Number(estimate.kcalHigh)} kcal</strong> <span>估算</span></p>
-      <div class="dining-meal-macros">${nutrients.map(([label, value, kind]) => `<span class="${kind}"><small>${label}</small><strong>${Math.round(Number(value))}<small> g</small></strong></span>`).join('')}</div>
-      <div class="dining-meal-footer"><span><strong>¥${Number(price).toFixed(1)}</strong><small>快照价</small></span><div class="meal-store-actions">${renderSisuMenuLogButton(item)}${renderDeliveryButton(item.storeName, item.campus)}</div></div>
+      ${renderMacroComposition([estimate.carbsG, estimate.proteinG, estimate.fatG], 'card')}
+      <div class="dining-meal-footer meal-store-actions">${renderSisuMenuLogButton(item)}${renderDeliveryButton(item.storeName, item.campus)}</div>
       <details class="dining-meal-evidence"><summary>估算依据</summary>${renderSisuNutritionEstimate(item, { compact: true })}</details>
     </div>
   </article>`;
@@ -1901,7 +1897,7 @@ function renderFoodGrid() {
         <p class="food-gap-fit">${escapeHTML(foodGapFitCopy(food))}</p>
         ${food.dataOrigin === 'local_menu' ? `<p class="food-data-proof">价格证据：${escapeHTML(food.source)}<br />营养依据：${escapeHTML(food.nutritionBasis)}${food.nutritionUrl ? ` · <a href="${escapeHTML(food.nutritionUrl)}" target="_blank" rel="noopener">查来源 ↗</a>` : ''}</p>` : ''}
         <div class="food-match-labels" aria-label="推荐匹配依据">${renderFoodMatchLabels(food, budget, 'food-match-chip')}</div>
-        <div class="macro-row"><div class="macro-cell"><span>碳水</span><b>${food.carbs} g</b></div><div class="macro-cell"><span>蛋白质</span><b>${food.protein} g</b></div><div class="macro-cell"><span>脂肪</span><b>${food.fat} g</b></div></div>
+        ${renderMacroComposition([food.carbs, food.protein, food.fat], 'card')}
         <div class="food-card-bottom"><span class="food-price">¥${food.price}<small> / ${escapeHTML(food.priceLabel || '样例价')}</small></span>${renderFoodLogButton(food, { attribute: 'data-add-food' })}</div>
       </div>
     </article>`;
@@ -2620,6 +2616,7 @@ function setAgentModeStatus(mode) {
     direct_configured: ['模型已接入', `服务配置了${aiProviderLabel()}文本模型；这不代表本次请求已成功，实际来源以执行记录为准。`],
     request_failed: ['模型调用失败', `${aiProviderLabel()}已配置，但本次请求失败；本次计划由本机规则继续生成。请查看下方执行记录。`],
     proxy_configured: ['代理待验', '检测到兼容服务代理；代理配置不代表模型可达，实际来源以执行记录为准。'],
+    hosted_plan: ['在线智能体', '计划对话通过拾衡在线接口交给 DeepSeek，发送后可查看本次模型状态。'],
     local_fallback: ['本地兜底', '当前服务没有模型直连或代理配置，计划由本地规则完成。'],
     local_demo: ['本地演示', '本地演示模式已开启；计划请求不会发送到 AI 服务。'],
     requesting: ['请求中…', '正在请求计划条件；完成后会显示本次实际来源。'],
@@ -2645,7 +2642,7 @@ function updateLocalDemoControl() {
 
 async function checkPhotoService() {
   if (STATIC_PUBLIC_SITE) {
-    if (!selectedMealImage) setPhotoStatus('公开版支持在本机预览照片。');
+    if (!selectedMealImage) setPhotoStatus('可在此预览照片；下载 Mac 本机版即可识别。');
     return;
   }
   try {
@@ -2657,8 +2654,10 @@ async function checkPhotoService() {
     const status = await response.json();
     assistantTextProvider = status.text_provider || 'openai';
     const textApiConfigured = typeof status.text_api_configured === 'boolean' ? status.text_api_configured : status.api_key_configured;
-    const visionApiConfigured = typeof status.vision_api_key_configured === 'boolean' ? status.vision_api_key_configured : status.api_key_configured;
-    agentServiceMode = textApiConfigured ? 'direct_configured' : status.ai_proxy_configured ? 'proxy_configured' : 'local_fallback';
+    const visionApiConfigured = status.hosted_vision || status.local_vision
+      || (typeof status.vision_api_key_configured === 'boolean' ? status.vision_api_key_configured : status.api_key_configured);
+    agentServiceMode = textApiConfigured ? 'direct_configured' : status.ai_proxy_configured ? 'proxy_configured'
+      : status.plan_agent_mode === 'hosted_plan' ? 'hosted_plan' : 'local_fallback';
     if (!localDemoMode) setAgentModeStatus(agentServiceMode);
     const configLink = document.getElementById('photoConfigLink');
     if (configLink) configLink.hidden = Boolean(visionApiConfigured || status.ai_proxy_configured);
@@ -2667,7 +2666,11 @@ async function checkPhotoService() {
       setPhotoStatus('尚未连接 OpenAI API。点击下方按钮，在本机安全配置 Key。', true);
       return;
     }
-    const connection = visionApiConfigured ? `已连接 ${aiProviderLabel(status.vision_provider)}` : '经本机代理转发';
+    if (status.local_vision) {
+      setPhotoStatus('本机识别 · 照片留在这台电脑。请核对食物与份量。');
+      return;
+    }
+    const connection = status.hosted_vision ? '拾衡在线拍照估算' : visionApiConfigured ? `已连接 ${aiProviderLabel(status.vision_provider)}` : '经本机代理转发';
     setPhotoStatus(`${connection} · ${status.vision_model || '图像模型'}。照片仅在点击估算后发送；识别结果请核对。`);
   } catch {
     agentServiceMode = 'unknown';
@@ -2784,7 +2787,7 @@ async function chooseMealPhoto(file) {
     clearButton.disabled = false;
     focusButton.disabled = STATIC_PUBLIC_SITE;
     if (STATIC_PUBLIC_SITE) {
-      setPhotoStatus('照片仅在此浏览器中预览。');
+      setPhotoStatus('照片已加载，可在此浏览器预览。');
       return;
     }
     setPhotoStatus(`照片已准备好（约 ${(selectedMealImage.length * 0.75 / 1024 / 1024).toFixed(1)} MB）。复杂摆盘请补充主菜和份量；也可裁掉边缘后再试。`);
@@ -2812,6 +2815,44 @@ function clearMealPhoto() {
   void checkPhotoService();
 }
 
+const PHOTO_NUTRIENTS = [
+  { key: 'carbs_g', label: '碳水', color: 'carbs' },
+  { key: 'protein_g', label: '蛋白质', color: 'protein' },
+  { key: 'fat_g', label: '脂肪', color: 'fat' }
+];
+
+function renderMacroComposition(values, layout = "result") {
+  const nutrients = PHOTO_NUTRIENTS.map((nutrient, index) => ({
+    ...nutrient, grams: Math.max(0, Number(values[index]) || 0)
+  }));
+  const totalGrams = nutrients.reduce((sum, { grams }) => sum + grams, 0);
+  return `<div class="nutrition-composition${layout !== 'result' ? ' dining-meal-macros' : ''}" role="group" aria-label="三大营养素按克数构成">
+    ${layout === 'home' ? '' : '<div class="nutrition-composition-title"><strong>三大营养素</strong><span>按克数构成</span></div>'}
+    ${totalGrams > 0 ? `<div class="nutrition-composition-bar" aria-hidden="true">${nutrients.map(({ color, grams }) =>
+      `<span class="photo-nutrient-${color}" style="flex-basis:${grams / totalGrams * 100}%"></span>`).join('')}</div>` : ''}
+    <dl class="nutrition-composition-legend">${nutrients.map(({ label, color, grams }) => `<div class="photo-nutrient-${color}">
+      <dt>${label}</dt><dd><strong>${layout === 'result' ? grams.toFixed(1) : Number(grams.toFixed(1))}</strong> g</dd></div>`).join('')}</dl>
+  </div>`;
+}
+
+function renderPhotoNutritionSummary(result) {
+  const low = Math.max(0, Math.round(Number(result.total_kcal_low) || 0));
+  const high = Math.max(low, Math.round(Number(result.total_kcal_high) || low));
+  return `<header class="nutrition-result-head">
+      <h3>${escapeHTML(result.title || '这份餐食')}</h3>
+      <div class="nutrition-total">
+        <span>热量估算</span>
+        <div><strong>${low}–${high}</strong> <span>kcal</span></div>
+      </div>
+    </header>
+    ${renderMacroComposition(PHOTO_NUTRIENTS.map(({ key }) => result[`total_${key}`]))}`;
+}
+
+function renderPhotoItemValues(item) {
+  return `<b>${Math.round(Number(item.kcal_low) || 0)}–${Math.round(Number(item.kcal_high) || 0)} kcal</b>
+    ${PHOTO_NUTRIENTS.map(({ key, label, color }) => `<span class="photo-nutrient-${color}">${label} ${Number(item[key] || 0).toFixed(1)} g</span>`).join('')}`;
+}
+
 function renderNutritionResult(result) {
   const target = document.getElementById('nutritionResult');
   if (!result.recognized || !result.items?.length) {
@@ -2820,28 +2861,22 @@ function renderNutritionResult(result) {
     return;
   }
 
-  const low = Math.max(0, Math.round(Number(result.total_kcal_low) || 0));
-  const high = Math.max(low, Math.round(Number(result.total_kcal_high) || low));
   const confidenceLabels = { high: '较清晰', medium: '一般', low: '不确定' };
   const items = result.items.map((item, index) => {
-    const confidence = confidenceLabels[item.confidence] || confidenceLabels.low;
+    const confidence = Object.hasOwn(confidenceLabels, item.confidence) ? item.confidence : 'low';
     return `<article class="nutrition-item">
-      <div class="nutrition-item-top"><strong>${escapeHTML(item.name)}</strong><span>${confidence}</span></div>
-      <label class="nutrition-serving-control">份量 <input type="number" min="1" max="3000" step="5" inputmode="numeric" data-nutrition-grams="${index}" value="${Math.round(Number(item.grams) || 1)}" aria-label="修改${escapeHTML(item.name)}的份量" ${result.savedLogId ? 'disabled' : ''} /> g</label>
-      <div class="nutrition-item-values"><b>${Math.round(Number(item.kcal_low) || 0)}–${Math.round(Number(item.kcal_high) || 0)} kcal</b><span>碳水 ${Number(item.carbs_g || 0).toFixed(1)}g</span><span>蛋白质 ${Number(item.protein_g || 0).toFixed(1)}g</span><span>脂肪 ${Number(item.fat_g || 0).toFixed(1)}g</span></div>
+      <div class="nutrition-item-top"><strong>${escapeHTML(item.name)}</strong><span data-confidence="${confidence}">${confidenceLabels[confidence]}</span></div>
+      <label class="nutrition-serving-control">份量 <input type="number" min="1" max="3000" step="1" inputmode="numeric" data-nutrition-grams="${index}" value="${Math.round(Number(item.grams) || 1)}" aria-label="修改${escapeHTML(item.name)}的份量" ${result.savedLogId ? 'disabled' : ''} /> g</label>
+      <div class="nutrition-item-values">${renderPhotoItemValues(item)}</div>
       <small>${escapeHTML(item.estimate_note || '')}</small>
     </article>`;
   }).join('');
 
-  target.innerHTML = `<div class="nutrition-result-head">
-      <div><span class="card-index">AI ESTIMATE · CHECK THE PORTION</span><h3>${escapeHTML(result.title || '这份餐食')}</h3></div>
-      <div class="nutrition-total"><strong>${low}–${high}</strong><span>kcal</span></div>
-    </div>
-    <div class="nutrition-macro-summary"><span>碳水 ${Number(result.total_carbs_g || 0).toFixed(1)}g</span><span>蛋白质 ${Number(result.total_protein_g || 0).toFixed(1)}g</span><span>脂肪 ${Number(result.total_fat_g || 0).toFixed(1)}g</span></div>
+  target.innerHTML = `<div class="nutrition-visual-summary">${renderPhotoNutritionSummary(result)}</div>
     <div class="nutrition-items">${items}</div>
-    <div class="nutrition-result-actions"><p>可修改克数；营养数值按比例重算，仅供估算。</p><button class="outline-button" type="button" data-save-meal ${result.savedLogId ? 'disabled' : ''}>${result.savedLogId ? '已保存到今日记录' : '保存到今日记录'}</button></div>
     <p class="nutrition-summary">${escapeHTML(result.summary || '照片估算受拍摄角度、配料和份量影响。')}</p>
-    <p class="nutrition-caution">估算区间不等于称重结果。油、酱料、饮料和隐藏配料可能造成明显差异；包装食品请优先参考营养标签。</p>`;
+    <p class="nutrition-caution">油、酱料和隐藏配料会影响估算。包装食品可对照营养标签。</p>
+    <div class="nutrition-result-actions"><p>修改克数后，热量与营养值会按比例更新。</p><button class="primary-button" type="button" data-save-meal ${result.savedLogId ? 'disabled' : ''}>${result.savedLogId ? '已保存到今日记录' : '保存到今日记录'}</button></div>`;
   target.hidden = false;
 }
 
@@ -2868,7 +2903,7 @@ function recalculateNutritionTotals(result) {
 function updateNutritionPortion(input) {
   const index = Number(input.dataset.nutritionGrams);
   const baseItem = nutritionBaseItems[index];
-  if (!activeNutritionResult || !baseItem) return;
+  if (!activeNutritionResult || activeNutritionResult.savedLogId || !baseItem) return;
   const parsed = Number(input.value);
   if (!Number.isFinite(parsed) || parsed <= 0) {
     input.value = activeNutritionResult.items[index].grams;
@@ -2886,7 +2921,9 @@ function updateNutritionPortion(input) {
     fat_g: Math.round(baseItem.fat_g * ratio * 10) / 10
   };
   recalculateNutritionTotals(activeNutritionResult);
-  renderNutritionResult(activeNutritionResult);
+  input.value = grams;
+  input.closest('.nutrition-item').querySelector('.nutrition-item-values').innerHTML = renderPhotoItemValues(activeNutritionResult.items[index]);
+  document.querySelector('#nutritionResult .nutrition-visual-summary').innerHTML = renderPhotoNutritionSummary(activeNutritionResult);
 }
 
 function getTodayNutritionTotals() {
@@ -3350,12 +3387,12 @@ async function analyzeMealPhoto() {
   focusButton.disabled = true;
   button.innerHTML = '正在识别… <span class="scan-spinner" aria-hidden="true"></span>';
   result.hidden = true;
-  setPhotoStatus('正在分析餐食照片，请稍候…');
+  setPhotoStatus('正在辨认照片里的食物…');
   const startedAt = performance.now();
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timeoutId = controller ? window.setTimeout(() => controller.abort(), 52000) : null;
   const progressTimer = window.setTimeout(() => {
-    setPhotoStatus('照片已发出，模型正在辨认主菜和配料；复杂摆盘可能需要多等一会儿。');
+    setPhotoStatus('模型正在辨认主菜和配料，复杂摆盘可能需要多等一会儿。');
   }, 3500);
   try {
     const response = await fetch('/api/analyze-food', {
@@ -3375,10 +3412,11 @@ async function analyzeMealPhoto() {
         : `识别服务返回 HTTP ${response.status}，请按提示检查服务或网络。`);
       throw new Error(message);
     }
-    if (!contentType.includes('application/json')) throw new Error('识别接口返回格式异常，请重启最新版 run_server.py 后刷新。');
+    if (!contentType.includes('application/json')) throw new Error('识别接口返回格式异常，请重启拾衡本机服务后刷新。');
     receiveNutritionResult(data);
     const elapsedSeconds = Math.max(1, Math.round((performance.now() - startedAt) / 1000));
-    setPhotoStatus(`估算完成，用时约 ${elapsedSeconds} 秒。请核对食物和份量；复杂配料无法仅凭照片确定。`);
+    const source = data.vision_provider === 'apple_vision' ? '本机识别' : '在线识别';
+    setPhotoStatus(data.recognized ? `${source}完成 · 约 ${elapsedSeconds} 秒。请核对食物和份量。` : `${source}未能确认餐食。`);
   } catch (error) {
     const message = error.name === 'AbortError'
       ? '等待超过52秒，识别已停止。请检查电脑服务和网络；复杂摆盘可只拍主菜，或补充菜名与份量后重试。'
@@ -4150,7 +4188,7 @@ function showAssistantPlanCard({ opening, meal, training, source }) {
 
 async function parseIntentWithModel(message, chatHistory = []) {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  const timeout = window.setTimeout(() => controller.abort(), agentServiceMode === 'hosted_plan' ? 25000 : 15000);
   try {
     const response = await fetch('/api/plan-agent', {
       method: 'POST',
@@ -4368,7 +4406,7 @@ async function runAssistant(rawText) {
   let modelReply = '';
   let source = localDemoMode ? 'local_demo' : '本地规则';
   let fallbackReason = '';
-  const modelConfigured = ['direct_configured', 'proxy_configured'].includes(agentServiceMode);
+  const modelConfigured = ['direct_configured', 'proxy_configured', 'hosted_plan'].includes(agentServiceMode);
   if (localDemoMode) {
     agentLastRunMode = 'local_demo';
     setAgentModeStatus('local_demo');
@@ -4382,7 +4420,7 @@ async function runAssistant(rawText) {
   } else {
     agentLastRunMode = 'requesting';
     setAgentModeStatus('requesting');
-    showAssistantMessage('正在理解你的描述…', '最多等待 15 秒；超时会使用本地规则继续安排');
+    showAssistantMessage('正在理解你的描述…', '在线服务超时后会使用本地规则继续安排');
     try {
       const modelResult = await parseIntentWithModel(text, chatHistory);
       intent = mergeIntents(localIntent, modelResult.intent, text);
@@ -5327,7 +5365,7 @@ async function init() {
       fetch('./demo-foods.json?v=20261021-campus-gap-v2'), fetch('./sourced-foods.json?v=20261016-sourced-foods-v1'), fetch('./demo-exercises.json?v=all-training-v4'),
       fetch('./campus-directory.json?v=20261029-university-profile-v1'),
       fetch('./universities-2026.json?v=20261101-national-schools-v1').catch(() => null),
-      fetch('./sisu-meituan-menu-20261104-nutrition-v1.json?v=20261204-sisu-matched-photos').catch(() => null),
+      fetch('./sisu-meituan-menu-20261104-nutrition-v1.json?v=20261207-pages').catch(() => null),
       fetch('./community-school-cities.json?v=1').catch(() => null)
     ]);
     if (!foodResponse.ok || !sourcedFoodResponse.ok || !exerciseResponse.ok || !campusDirectoryResponse.ok) throw new Error('演示数据文件无法读取');

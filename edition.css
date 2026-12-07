@@ -231,14 +231,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 #view-today .meal-controls :is(select, .budget-wrap > span) { font-size: 13px; }
 #view-today :is(.meal-picks-sisu, .home-exercise-grid) { display: grid; gap: 10px; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; }
 #view-today .home-sisu-meal { display: flex; flex-direction: column; border-color: #e7ddcc; border-radius: 13px; }
-#view-today :is(.home-sisu-meal > img, .home-exercise-art) { height: auto; aspect-ratio: 1.52; }
-#view-today .home-sisu-meal-body { flex: 1; display: flex; flex-direction: column; gap: 7px; padding: 11px; }
-#view-today .home-sisu-meal .meal-record-button { margin-top: auto; }
-#view-today .home-sisu-meal-name { order: -1; min-height: 0; color: var(--edition-ink); font: 700 18px/1.28 var(--edition-heading); }
-#view-today .home-sisu-meal-source { color: var(--edition-muted); font-size: 10px; overflow-wrap: anywhere; white-space: normal; }
+#view-today :is(.home-sisu-meal-art, .home-exercise-art) { height: auto; aspect-ratio: 1.52; }
+#view-today .home-sisu-meal-art { overflow: hidden; background: #f1efe4; }
+#view-today .home-sisu-meal-art > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#view-today .home-sisu-meal-body { flex: 1; display: flex; flex-direction: column; gap: 7px; padding: 11px; min-width: 0; }
+#view-today .home-sisu-meal-body .meal-store-actions { margin-top: auto; }
+#view-today .home-sisu-meal-name { min-height: 0; color: var(--edition-ink); font: 700 18px/1.28 var(--edition-heading); overflow-wrap: anywhere; }
+#view-today .home-sisu-meal-source { color: var(--edition-muted); font-size: 12px; overflow-wrap: anywhere; white-space: normal; }
 #view-today .home-sisu-meal-energy b { font-size: 12px; color: var(--edition-ink); }
-#view-today .home-sisu-meal-energy span, #view-today .home-sisu-meal-caveat { color: #685945; font-size: 10px; }
 #view-today .home-sisu-meal-energy strong { font-size: 18px; color: var(--edition-clay); }
+@supports (grid-template-rows: subgrid) {
+  #view-today .home-sisu-meal { display: grid; grid-row: span 6; grid-template-rows: subgrid; row-gap: 0; }
+  #view-today .home-sisu-meal-body { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 7px; }
+  #view-today .home-sisu-meal-body .meal-store-actions { margin-top: 0; align-self: end; }
+}
 #view-today .meal-macro.carbs { background: #f4eddd; color: #684e2d; }
 #view-today .meal-macro.protein { background: #e8eee4; color: #3f5b43; }
 #view-today .meal-macro.fat { background: #f0e7e0; color: #765041; }
@@ -381,9 +387,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   #view-today .home-exercise-body > strong { font-size: 16px !important; }
   #view-today .home-sisu-meal-body { padding: 8px; }
   #view-today .home-sisu-meal-name { font-size: 16px !important; }
-  #view-today .home-sisu-meal-source,
-  #view-today .home-sisu-meal-energy span,
-  #view-today .home-sisu-meal-caveat { font-size: 11px !important; }
+  #view-today .home-sisu-meal-source { font-size: 11px !important; }
   #view-today .home-sisu-meal .meal-macro small, #view-today .home-sisu-meal .meal-macro strong { font-size: 9px !important; }
   #view-today .workout-footer .primary-button { min-height: 44px; }
   .assistant-dialog { width: auto; left: 9px; right: 9px; padding: 12px; border-radius: 16px; }
@@ -401,4 +405,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   #view-today .welcome-visual img { animation: none !important; }
   #view-today .coach-home-actions button { transition: none; }
   #view-today .coach-home-actions button:hover { transform: none; }
+}
+
+@media (max-width: 440px) {
+  #view-today .meal-picks-sisu { grid-template-columns: minmax(0, 1fr); }
 }
