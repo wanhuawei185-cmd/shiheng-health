@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="./edition-training.css?v=9" />
     <link rel="stylesheet" href="./edition-dashboards.css?v=20261208-progress" />
     <link rel="stylesheet" href="./community.css?v=12" />
-    <link rel="stylesheet" href="./energy-visuals.css?v=1" />
+    <link rel="stylesheet" href="./energy-visuals.css?v=20261208-energy" />
   </head>
   <body>
     <div class="app-shell">
@@ -370,15 +370,15 @@
         </section>
 
         <section class="view" id="view-calories" aria-labelledby="calorieHeading">
-          <header class="energy-page-heading">
-            <div><h1 id="calorieHeading">今日能量<span aria-hidden="true">。</span></h1><p>把今天吃的、练的和营养摄入放在一起看。</p></div>
-            <span id="calorieTodayLabel" class="energy-date">今天</span>
-          </header>
           <section class="calorie-dashboard energy-overview" id="calorieDashboard" aria-label="今日卡路里汇总" data-page-unit="今日能量">
             <div class="energy-overview-grid">
               <article class="energy-intake-panel" aria-labelledby="energyIntakeTitle">
                 <div class="energy-intake-copy">
-                  <h2 id="energyIntakeTitle">今日摄入</h2>
+                  <header class="energy-page-heading">
+                    <span id="calorieTodayLabel" class="energy-date">今天</span>
+                    <h1 id="calorieHeading">今日能量<span aria-hidden="true">。</span></h1>
+                  </header>
+                  <h2 id="energyIntakeTitle">已记录摄入</h2>
                   <p class="energy-intake-value"><strong id="calorieIntakeValue">—</strong> <span>kcal</span></p>
                   <p class="energy-reference"><span id="calorieIntakeTarget">每日参考 — kcal</span><small id="calorieIntakeSource"></small></p>
                   <p id="calorieIntakeDetail" class="energy-intake-detail">今天还没有餐食记录</p>
