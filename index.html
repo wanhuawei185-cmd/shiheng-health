@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="./back-coach.css?v=nutrition-coach-v1" />
     <link rel="stylesheet" href="./edition.css?v=10" />
     <link rel="stylesheet" href="./dining.css?v=20261208-home-nutrition" />
-    <link rel="stylesheet" href="./edition-training.css?v=20261208-training-180-layout" />
+    <link rel="stylesheet" href="./edition-training.css?v=20261208-training-clear" />
     <link rel="stylesheet" href="./edition-dashboards.css?v=20261208-progress" />
     <link rel="stylesheet" href="./community.css?v=12" />
     <link rel="stylesheet" href="./energy-visuals.css?v=20261208-resting" />
@@ -227,7 +227,7 @@
           <header class="page-intro training-hero">
             <div>
               <h1 id="trainingHeading">今天，<em>动起来。</em></h1>
-              <p>按你的时间和器材安排训练，先看动作，再开始跟练。</p>
+              <p>选好器材和时间，查看今天的训练计划。</p>
               <button class="primary-button training-hero-action" type="button" data-page-unit-target="trainingSettings">设置训练 <span aria-hidden="true">↓</span></button>
             </div>
             <div class="training-hero-visual" aria-hidden="true"><div class="training-hero-dumbbell"><i></i><i></i></div></div>
@@ -240,11 +240,11 @@
             <fieldset class="training-time">
               <legend>可用时间</legend>
               <label class="training-time-entry">
-                <span>手动输入</span>
+                <span>输入</span>
                 <input id="trainingDuration" type="number" value="25" min="15" max="180" step="1" inputmode="numeric" required aria-describedby="trainingDurationHelp" />
                 <span>分钟</span>
               </label>
-              <p class="training-time-help" id="trainingDurationHelp">可输入 15–180 的整数，按回车或移开光标应用。</p>
+              <p class="training-time-help" id="trainingDurationHelp">15–180 分钟，输入后按回车或点击空白处。</p>
               <div class="training-time-presets" role="group" aria-label="快捷选择训练时间">
                 <button type="button" data-training-minutes="15" aria-pressed="false"><strong>15</strong> 分钟</button>
                 <button type="button" data-training-minutes="30" aria-pressed="false"><strong>30</strong> 分钟</button>
@@ -262,38 +262,37 @@
               <button type="button" class="outline-button" data-guided-stop>结束跟练并修改</button>
             </div>
           </section>
-          <section id="backCoachShowcase" class="coach-showcase" aria-labelledby="backCoachTitle" data-page-unit="训练示范">
-            <div class="coach-showcase-layout">
-              <div>
-                <span class="card-index" id="trainingModeBadge">今日训练</span>
-                <h2 id="backCoachTitle">动作示范</h2>
-                <p id="trainingModeGuide">选一个部位，再点动作查看分解。</p>
-                <div class="coach-mode-switch" id="trainingModeSwitch" role="group" aria-label="选择训练部位"></div>
-                <div class="coach-moves" id="trainingPreviewChoices" role="group" aria-label="选择示范动作"></div>
-                <div class="coach-actions">
-                  <button type="button" class="coach-link" data-coach-start><span>查看跟练</span> <span aria-hidden="true">→</span></button>
-                  <button type="button" class="coach-link" data-back-config>调整力量动作</button>
-                  <button type="button" class="coach-link" data-back-consult>问小拾训练师</button>
-                </div>
-              </div>
-              <div id="backCoachStage"></div>
-            </div>
-            <div id="backMuscleStage"></div>
-          </section>
-          <section class="training-plan-card card-surface" aria-labelledby="todayTrainingTitle" data-page-unit="今日训练安排">
-            <div class="training-plan-head"><div><h2 id="todayTrainingTitle">今日训练安排</h2><p class="training-program-summary" id="trainingProgramSummary"></p><p id="trainingPlanCaption">热身 → 主训练 → 放松；按自己的节奏完成。</p><p class="training-goal-cue" id="trainingGoalCue"></p></div><div class="training-calorie"><strong id="planKcal">—</strong><span>kcal 估算区间</span></div></div>
-            <div class="training-plan-meta"><span>⏱ <b id="planMinutes">—</b> 分钟</span><span>使用体重 <b id="planWeight">—</b> kg</span><span id="planFocusLabel">全身基础</span></div>
-            <details id="backCoachTargets" class="coach-targets card-surface" hidden>
-              <summary><strong>调整本组力量动作</strong><span>组数、次数、负重和休息</span></summary>
+          <section class="training-plan-card card-surface" id="todayTrainingPlan" aria-labelledby="todayTrainingTitle" data-page-unit="今日训练安排">
+            <div class="training-plan-head"><div><h2 id="todayTrainingTitle">今日训练安排</h2><p class="training-program-summary" id="trainingProgramSummary"></p><p id="trainingPlanCaption">热身 → 主训练 → 放松；按自己的节奏完成。</p></div><div class="training-calorie"><strong id="planKcal">—</strong><span>kcal 估算区间</span></div></div>
+            <div class="training-plan-meta"><span>使用体重 <b id="planWeight">—</b> kg</span><span id="planFocusLabel">全身基础</span></div>
+            <section class="guided-session" id="guidedSession" aria-live="polite" aria-label="训练跟练"></section>
+            <details id="backCoachTargets" class="coach-targets training-disclosure" hidden>
+              <summary>调整组数与负重</summary>
               <form id="backCoachTargetForm"></form>
             </details>
-            <section class="guided-session" id="guidedSession" aria-live="polite" aria-label="训练跟练" data-page-unit="开始跟练"></section>
-            <div id="trainingPlanList" class="training-plan-list" data-page-unit="动作清单"></div>
-            <div class="training-estimate-note">计划用时包含组间休息和换动作时间。跟练可逐组记录重量及次数，运动消耗优先按实际用时估算。</div>
-            <div class="training-checkin" data-page-unit="训练后反馈">
-              <div><span class="card-index">AFTER WORKOUT</span><h3>完成后，今天感觉如何？</h3><p>反馈会影响下周的训练建议。感觉疼痛、头晕或胸闷时请立即停止。</p></div>
-              <div class="effort-buttons"><button type="button" data-effort="easy">比较轻松</button><button type="button" data-effort="moderate">刚刚好</button><button type="button" data-effort="hard">有点吃力</button></div>
-            </div>
+            <details id="backCoachShowcase" class="training-disclosure training-preview">
+              <summary>动作示范</summary>
+              <div class="coach-showcase-layout">
+                <div>
+                  <div class="coach-moves" id="trainingPreviewChoices" role="group" aria-label="选择示范动作"></div>
+                  <div class="coach-actions">
+                    <button type="button" class="coach-link" data-back-consult>问小拾训练师</button>
+                  </div>
+                </div>
+                <div id="backCoachStage"></div>
+              </div>
+              <div id="backMuscleStage"></div>
+            </details>
+            <details class="training-disclosure" id="trainingManualList">
+              <summary>动作清单与手动打卡</summary>
+              <p class="training-goal-cue" id="trainingGoalCue"></p>
+              <div id="trainingPlanList" class="training-plan-list"></div>
+              <div class="training-estimate-note">计划用时包含组间休息和换动作时间。跟练可逐组记录重量及次数，运动消耗优先按实际用时估算。</div>
+              <div class="training-checkin" hidden>
+                <div><h3>完成后，今天感觉如何？</h3><p>反馈会影响下周的训练建议。感觉疼痛、头晕或胸闷时请立即停止。</p></div>
+                <div class="effort-buttons"><button type="button" data-effort="easy">比较轻松</button><button type="button" data-effort="moderate">刚刚好</button><button type="button" data-effort="hard">有点吃力</button></div>
+              </div>
+            </details>
           </section>
           <details class="exercise-library-fold" id="trainingExerciseLibrary" data-page-unit="完整动作库"><summary><strong>浏览完整动作库</strong><span>按部位、跑步或器械筛选动作</span></summary><section class="exercise-library-section">
             <div class="food-result-heading"><div><span class="card-index">MOVEMENT LIBRARY</span><h2>动作库</h2></div><span class="result-count" id="exerciseResultCount">— 个动作</span></div>
@@ -779,6 +778,6 @@
     <script src="./nutrition-coach.js?v=1"></script>
     <datalist id="communityCitySuggestions"></datalist>
     <script src="./community.js?v=20261207-pages"></script>
-    <script src="./app.js?v=20261208-training-180"></script>
+    <script src="./app.js?v=20261208-training-clear"></script>
   </body>
 </html>

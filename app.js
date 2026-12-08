@@ -965,7 +965,7 @@ function renderGuidedWorkout() {
     dock.innerHTML = '';
     host.innerHTML = todayLog
       ? `<div class="guided-session-finished"><span class="guided-kicker">SESSION SAVED</span><strong>今天的训练已记录</strong><small>${escapeHTML(todayLog.title)} · ${todayLog.minutes} 分钟动作计划 · ${todayLog.kcalLow}–${todayLog.kcalHigh} kcal 估算</small>${renderBackReview(todayLog)}</div>`
-      : `<div class="guided-session-launch"><div><span class="guided-kicker">GUIDED WORKOUT</span><strong>按动作跟练，逐组留下记录。</strong><small>训练过程可随时暂停离开；完成的动作会同步到卡路里和周回顾。</small></div><button class="primary-button" type="button" data-guided-start>开始跟练 <span>↗</span></button></div>`;
+      : `<div class="guided-session-launch"><div><strong>跟着计划练</strong><small>可按动作或组数记录，完成后同步到能量和进度。</small></div><button class="primary-button" type="button" data-guided-start>开始跟练 <span>↗</span></button></div>`;
     return;
   }
 
@@ -1480,34 +1480,15 @@ function renderTrainingPlan() {
   document.getElementById('trainingFocus').value = state.trainingFocus;
   document.getElementById('trainingEquipment').value = state.trainingEquipment;
   document.getElementById('trainingDuration').value = String(state.trainingDuration);
-  const showcase = document.getElementById('backCoachShowcase');
   const mainExercises = trainingMainExercises(plan);
   window.BackCoach.showcase(trainingPreviewExercises(plan, mainExercises));
-  document.getElementById('trainingModeBadge').textContent = focusName;
   const guidedActive = state.activeWorkout?.sessionId === state.trainingSessionId;
-  const modeSwitch = document.getElementById('trainingModeSwitch');
-  if (!modeSwitch.children.length) {
-    const compactNames = { full: '全身', core: '核心', cardio: '有氧', running: '跑走', gym: '器械综合', recovery: '恢复' };
-    modeSwitch.replaceChildren(...Array.from(document.getElementById('trainingFocus').options, (option) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.trainingMode = option.value;
-      button.textContent = compactNames[option.value] || option.textContent;
-      button.setAttribute('aria-label', option.textContent);
-      return button;
-    }));
-  }
-  for (const button of modeSwitch.querySelectorAll('button')) {
-    button.disabled = guidedActive;
-    button.setAttribute('aria-pressed', String(button.dataset.trainingMode === state.trainingFocus));
-  }
   const targetPanel = document.getElementById('backCoachTargets');
   const strength = mainExercises.map((exercise) => ({
     exercise, target: getExercisePrescription(exercise, plan.find(item => item.id === exercise.id))
   }))
     .filter(({ target }) => target.mode !== 'duration');
   targetPanel.hidden = !strength.length;
-  showcase.querySelector('[data-back-config]').hidden = targetPanel.hidden;
   if (strength.length) {
     const history = Object.fromEntries(strength.map(({ exercise }) => [exercise.id, previousExercisePerformance(exercise.id)]));
     const locked = Boolean(guidedActive || state.exerciseLogs.some((log) => log.sessionId === state.trainingSessionId));
@@ -1522,7 +1503,6 @@ function renderTrainingPlan() {
   }
   document.getElementById('trainingSettingsStatus').hidden = !guidedActive;
   document.getElementById('planKcal').textContent = `${summary.low}–${summary.high}`;
-  document.getElementById('planMinutes').textContent = Math.round(summary.minutes);
   const setCount = plan.reduce((total, item) => {
     const exercise = exerciseCatalog.find(entry => entry.id === item.id);
     return total + (getExercisePrescription(exercise, item).sets || 0);
@@ -1545,8 +1525,6 @@ function renderTrainingPlan() {
   const goalCueNode = document.getElementById('trainingGoalCue');
   if (goalCueNode) goalCueNode.textContent = goalCue;
   const todayLog = state.trainingLogs.find((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId && !log.demo);
-  showcase.querySelector('[data-coach-start] span').textContent = todayLog ? '查看训练回顾'
-    : guidedActive ? '继续跟练' : '查看跟练';
   const completed = state.exerciseLogs.filter((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId);
   const completedLow = completed.reduce((sum, log) => sum + Number(log.kcalLow || 0), 0);
   const completedHigh = completed.reduce((sum, log) => sum + Number(log.kcalHigh || 0), 0);
@@ -1557,7 +1535,7 @@ function renderTrainingPlan() {
     : completed.length
       ? `已完成 ${completed.length}/${plan.length} 项 · 今日打卡 ${completedLow}–${completedHigh} kcal；点击动作按钮可撤销。`
       : '热身 → 主训练 → 放松。力量动作在同一张卡里逐组完成。';
-  document.querySelectorAll('[data-effort]').forEach((button) => { button.disabled = Boolean(todayLog || guidedActive); });
+  document.querySelector('#view-training .training-checkin').hidden = Boolean(todayLog || guidedActive || !completed.length);
   document.getElementById('trainingPlanList').innerHTML = plan.map((item, index) => {
     const exercise = exerciseCatalog.find((entry) => entry.id === item.id);
     if (!exercise) return '';
@@ -1577,9 +1555,9 @@ function renderTrainingPlan() {
           : `<small class="training-duration-control">约 ${roundToTenth(item.durationMin)} 分钟</small>`}
         <button type="button" class="training-complete-button ${doneLog ? 'is-complete' : ''}" data-complete-exercise="${index}" ${guidedActive ? 'disabled' : ''} aria-pressed="${Boolean(doneLog)}">${doneLog ? '✓ 已完成 · 撤销' : '完成动作'}</button>
         ${!doneLog && !guidedActive && replacementFor(item, plan) ? `<button type="button" data-replace-index="${index}">换一个</button>` : ''}</div>
-      <div class="training-step-visual">${window.ExerciseIllustrations.render(exercise)}<p class="training-howto">${escapeHTML(exercise.howTo)}</p>
+      <details class="training-step-visual"><summary>查看动作说明</summary>${window.ExerciseIllustrations.render(exercise)}<p class="training-howto">${escapeHTML(exercise.howTo)}</p>
         <details class="training-details"><summary>动作提醒与替代动作</summary><p>${escapeHTML(exercise.watchOut)}</p><small>可替代为：${escapeHTML(exercise.alternative)}</small></details>
-      </div>
+      </details>
     </article>`;
   }).join('');
   renderGuidedWorkout();
@@ -3747,7 +3725,7 @@ function jumpToPageUnit(id) {
   for (let ancestor = target; ancestor; ancestor = ancestor.parentElement) {
     if (ancestor.tagName === 'DETAILS') ancestor.open = true;
   }
-  const focusTarget = target.id === 'homeCommunity' ? target.querySelector('summary') : target;
+  const focusTarget = target.tagName === 'DETAILS' ? target.querySelector('summary') : target;
   if (focusTarget === target) target.setAttribute('tabindex', '-1');
   focusTarget.focus({ preventScroll: true });
   target.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -5093,28 +5071,6 @@ function bindEvents() {
     if (event.target.closest('#logSourcedRecipe')) addSourcedRecipeToToday();
     const foodButton = event.target.closest('[data-food-select]');
     if (foodButton) selectFood(foodButton.dataset.foodSelect);
-    const mode = event.target.closest('[data-training-mode]');
-    if (mode && !mode.disabled && mode.dataset.trainingMode !== state.trainingFocus) {
-      const select = document.getElementById('trainingFocus');
-      select.value = mode.dataset.trainingMode;
-      select.dispatchEvent(new Event('change'));
-    }
-    if (event.target.closest('[data-coach-start]')) {
-      const guided = document.getElementById('guidedSession');
-      if (state.activeWorkout?.collapsed) {
-        state.activeWorkout.collapsed = false;
-        persist();
-        renderGuidedWorkout();
-      }
-      guided.querySelector('[data-guided-start]')?.focus({ preventScroll: true });
-      guided.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-    if (event.target.closest('[data-back-config]')) {
-      const panel = document.getElementById('backCoachTargets');
-      panel.open = true;
-      panel.querySelector('summary').focus({ preventScroll: true });
-      panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
     if (event.target.closest('[data-back-consult]')) openBackConsult();
     if (event.target.closest('[data-back-apply]')) applyBackConsult();
     if (event.target.closest('[data-back-undo]')) undoBackConsult();

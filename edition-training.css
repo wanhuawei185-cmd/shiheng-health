@@ -155,7 +155,7 @@
   background: #eff2e9;
 }
 
-#view-training .coach-showcase :is(button, summary):focus-visible {
+#view-training .training-preview :is(button, summary):focus-visible {
   outline: 2px solid var(--training-olive);
   outline-offset: 2px;
 }
@@ -314,7 +314,7 @@
   background: var(--edition-paper, #fffdf8);
 }
 
-#view-training .coach-showcase .muscle-map {
+#view-training .training-preview .muscle-map {
   margin-top: 17px;
   row-gap: 9px;
 }
@@ -677,11 +677,11 @@ body:has(.guided-session-dock:not([hidden])) .assistant-widget-toggle {
     border-radius: 19px;
   }
 
-  #view-training .coach-showcase .muscle-map {
+  #view-training .training-preview .muscle-map {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  #view-training .coach-showcase .muscle-map-figures {
+  #view-training .training-preview .muscle-map-figures {
     grid-row: auto;
   }
 
@@ -923,3 +923,55 @@ body:has(.guided-session-dock:not([hidden])) .assistant-widget-toggle {
 @media (max-width: 390px) {
   #view-training .training-time-presets strong { display: block; }
 }
+
+#view-training > .training-hero {
+  min-height: clamp(130px, 16cqi, 190px);
+  padding-block: clamp(14px, 2.6cqi, 28px);
+}
+#view-training .training-hero-visual {
+  width: min(100%, 148px);
+  justify-self: center;
+}
+@media (min-width: 701px) {
+  #view-training .training-time {
+    display: grid;
+    grid-template-columns: minmax(145px, .7fr) minmax(0, 2fr);
+    align-items: start;
+    column-gap: 14px;
+  }
+  #view-training .training-time-entry { grid-column: 1; }
+  #view-training .training-time-help { grid-column: 1; }
+  #view-training .training-time-presets { grid-column: 2; grid-row: 1 / 3; }
+}
+#view-training #trainingSettings { gap: 10px 14px; }
+#view-training .training-time-presets { gap: 6px; }
+#view-training .training-time-presets button { min-height: 43px; }
+#view-training .training-disclosure {
+  margin: 9px 0 0;
+  padding: 0 13px;
+  border: 1px solid #dbe6d9;
+  border-radius: 11px;
+  background: #fbfdf8;
+  box-shadow: none;
+}
+#view-training .training-disclosure > summary {
+  min-height: 44px;
+  padding: 12px 0;
+  color: #284637;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+#view-training .training-disclosure[open] > summary { margin-bottom: 5px; }
+#view-training .training-preview { display: block; }
+#view-training .training-preview .coach-showcase-layout { padding-block: 9px 12px; }
+#view-training .training-preview .coach-actions { margin-top: 10px; }
+#view-training .training-checkin[hidden] { display: none; }
+#view-training .training-step-visual > summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: #35614b;
+  font-size: 12px;
+  cursor: pointer;
+}
+#view-training .training-step-visual[open] > summary { margin-bottom: 7px; }
