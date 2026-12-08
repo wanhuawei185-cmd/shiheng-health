@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="./edition.css?v=10" />
     <link rel="stylesheet" href="./dining.css?v=20261207-pages" />
     <link rel="stylesheet" href="./edition-training.css?v=9" />
-    <link rel="stylesheet" href="./edition-dashboards.css?v=4" />
+    <link rel="stylesheet" href="./edition-dashboards.css?v=20261208-progress" />
     <link rel="stylesheet" href="./community.css?v=12" />
     <link rel="stylesheet" href="./energy-visuals.css?v=1" />
   </head>
@@ -333,7 +333,7 @@
               <img id="mealPhotoPreview" alt="所选餐食照片预览" hidden />
             </div>
             <div class="photo-status" id="photoStatus" role="status" aria-live="polite">网页版可预览照片。</div>
-            <a class="photo-config-link outline-button" href="https://github.com/wanhuawei185-cmd/shiheng-health/releases/download/v2026.12.07/shiheng-macos-20261207.zip">下载同版 Mac 拍照识别 ↓</a>
+            <a class="photo-config-link outline-button" href="https://github.com/wanhuawei185-cmd/shiheng-health/releases/download/v2026.12.07/shiheng-macos-20261207.zip">下载 Mac 拍照识别 ↓</a>
             <div class="nutrition-result" id="nutritionResult" aria-live="polite" hidden></div>
             
           </section>
@@ -440,7 +440,16 @@
         </section>
 
         <section class="view" id="view-progress" aria-labelledby="progressHeading">
-          <div class="page-intro"><div class="eyebrow"><span class="eyebrow-line"></span> SMALL STEPS COUNT</div><h1 id="progressHeading">回头看，<em>你一直在走。</em></h1><p>记录帮助你看见规律，不用一两天的波动评价自己。</p></div>
+          <div class="page-intro progress-hero">
+            <div class="progress-hero-copy">
+              <h1 id="progressHeading">回头看，<em>你一直在走。</em></h1>
+              <p>回看体重变化、训练记录和下周安排。</p>
+              <button class="primary-button progress-hero-action" type="button" data-page-unit-target="progressRecords">查看本周记录 <span aria-hidden="true">↓</span></button>
+            </div>
+            <div class="progress-hero-visual" aria-hidden="true">
+              <div class="progress-hero-steps"><i></i><i></i><i></i></div>
+            </div>
+          </div>
           <section class="profile-goals-summary" aria-label="身体记录与目标" data-page-unit="身体数据与目标">
             <article class="profile-goal-metric"><span>当前体重</span><strong><span id="progressCurrentWeight">68.4</span><small>kg</small></strong><small>最新一次记录</small></article>
             <article class="profile-goal-metric"><span>当前体脂率</span><strong><span id="currentBodyfat">22.5</span><small id="currentBodyfatUnit">%</small></strong><small id="currentBodyfatNote">仅作趋势记录</small></article>
@@ -448,11 +457,11 @@
             <article class="profile-goal-metric"><span>目标体脂率</span><strong><span id="targetBodyfat">19.5%</span></strong><small id="targetBodyfatNote">不预测达成日期</small></article>
           </section>
           <div class="progress-overview">
-            <article class="weight-card card-surface" data-page-unit="体重趋势"><div class="compact-heading"><div><div class="card-index">WEIGHT TREND</div><h3>体重记录</h3></div><span class="trend-chip">最近记录 <b id="weightDelta">—</b></span></div><div class="chart-wrap"><div class="chart-y-labels"><span id="weightAxisTop">—</span><span id="weightAxisMid">—</span><span id="weightAxisBottom">—</span></div><svg class="weight-chart" viewBox="0 0 600 220" role="img" aria-label="本地体重记录趋势图"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#c8e56b" stop-opacity=".42"/><stop offset="1" stop-color="#c8e56b" stop-opacity="0"/></linearGradient></defs><path class="chart-gridline" d="M0 30H600M0 100H600M0 170H600"/><path class="chart-area" id="chartArea" d="M15 100 L590 100 L590 190 L15 190Z"/><path class="chart-line" id="chartLine" d="M15 100 L590 100"/><circle cx="590" cy="100" r="6" class="chart-point" id="chartPoint"/></svg><div class="chart-x-labels" id="chartXLabels"></div></div><div class="chart-foot">本地图表 · 只显示已记录的体重变化</div></article>
+            <article class="weight-card card-surface" data-page-unit="体重趋势"><div class="compact-heading"><div><div class="card-index">WEIGHT TREND</div><h3>体重趋势</h3></div><span class="trend-chip">最近记录 <b id="weightDelta">—</b></span></div><div class="chart-wrap"><div class="chart-y-labels"><span id="weightAxisTop">—</span><span id="weightAxisMid">—</span><span id="weightAxisBottom">—</span></div><svg class="weight-chart" viewBox="0 0 600 220" role="img" aria-label="本地体重记录趋势图"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#c8e56b" stop-opacity=".42"/><stop offset="1" stop-color="#c8e56b" stop-opacity="0"/></linearGradient></defs><path class="chart-gridline" d="M0 30H600M0 100H600M0 170H600"/><path class="chart-area" id="chartArea" d="M15 100 L590 100 L590 190 L15 190Z"/><path class="chart-line" id="chartLine" d="M15 100 L590 100"/><circle cx="590" cy="100" r="6" class="chart-point" id="chartPoint"/></svg><div class="chart-x-labels" id="chartXLabels"></div></div><div class="chart-foot">按已保存的体重记录绘制</div></article>
             <article class="progress-summary card-surface" data-page-unit="本周训练统计"><div class="progress-week-label">本周训练统计</div><div class="summary-big"><strong id="summaryDone">2</strong><span>次完成</span></div><div class="summary-line"><span>本周训练计划</span><strong>4 次</strong></div><div class="progress-bar"><span id="summaryBar" style="width:50%"></span></div><div class="weekly-energy"><span>记录训练的估算消耗</span><strong id="weeklyKcal">— kcal</strong></div><p>这周不必补课。从今天开始，按当下状态调整就好。</p></article>
           </div>
           <section class="adjustment-card" data-page-unit="下周调整"><div class="adjustment-icon">↗</div><div><div class="card-index">NEXT WEEK, A LITTLE DIFFERENT</div><h2 id="adjustmentTitle">下周安排：继续稳稳来</h2><p id="adjustmentText">你有2次训练完成记录。我们保留熟悉的动作模板，给每次训练留出休息空间。</p></div><span class="adjustment-stamp">PLAN<br />ADAPTED</span></section>
-          <section class="weekly-log card-surface" data-page-unit="训练与体重记录"><div class="compact-heading"><div><div class="card-index">YOUR CHECK-INS</div><h3>本周训练与体重</h3></div><button class="outline-button" id="addWeight">＋ 记一次体重</button></div><div id="trainingLogList" class="training-log-list"></div><div id="checkinLog" class="checkin-log"></div></section>
+          <section class="weekly-log card-surface" id="progressRecords" data-page-unit="训练与体重记录"><div class="compact-heading"><div><div class="card-index">YOUR CHECK-INS</div><h3>本周训练与体重</h3></div><button class="outline-button" id="addWeight">＋ 记一次体重</button></div><div id="trainingLogList" class="training-log-list"></div><div id="checkinLog" class="checkin-log"></div></section>
           <div class="disclaimer"><span>ⓘ</span> 体重变化受多种因素影响，本趋势只用于自我记录。原型不预测精确达标日期，也不作医疗判断。</div>
         </section>
 
