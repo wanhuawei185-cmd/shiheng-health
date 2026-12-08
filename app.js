@@ -999,7 +999,8 @@ function renderGuidedWorkout() {
     .filter((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId && Number.isInteger(Number(log.slotIndex)))
     .map((log) => Number(log.slotIndex)));
   const progressPercent = Math.round(completedSlots.size / Math.max(1, plan.length) * 100);
-  const hasHistoryToSave = completedSlots.size > 0 || recordedSets.length > 0;
+  const hasHistoryToSave = completedSlots.size > 0
+    || Object.values(active.setsByIndex || {}).some((sets) => sets.length > 0);
   const progressItems = plan.map((planItem, stepIndex) => {
     const stepExercise = exerciseCatalog.find((entry) => entry.id === planItem.id);
     if (!stepExercise) return '';
@@ -1011,7 +1012,7 @@ function renderGuidedWorkout() {
   const muscleMap = window.BackInsights.renderMap(exercise);
   host.innerHTML = `<div class="guided-session-active">
     <div class="guided-session-bar"><div><span class="guided-dock-pulse" aria-hidden="true"></span><strong>跟练进行中</strong><small>第 ${index + 1} / ${plan.length} 项</small></div><div class="guided-session-clock"><span>已训练</span><strong id="guidedElapsed">${formatClock(elapsed)}</strong></div><button class="text-button" type="button" data-guided-minimize>收起</button></div>
-    ${hasHistoryToSave ? '<div class="guided-session-early"><button type="button" class="text-button" data-guided-end-early>提前保存</button></div>' : ''}
+    <div class="guided-session-early"><button type="button" class="text-button" data-guided-end-early>${hasHistoryToSave ? '提前保存' : '退出跟练，修改计划'}</button></div>
     <div class="guided-plan-progress"><div class="guided-plan-progress-heading"><span>本次动作进度</span><strong>${completedSlots.size} / ${plan.length} 项</strong></div><div class="guided-plan-progress-track" role="progressbar" aria-label="训练动作完成进度" aria-valuemin="0" aria-valuemax="${plan.length}" aria-valuenow="${completedSlots.size}"><i style="width:${progressPercent}%"></i></div><ol class="guided-plan-steps">${progressItems}</ol></div>
     <div class="guided-current-exercise"><div class="guided-current-visual">${motion}</div><div class="guided-current-copy"><span class="guided-kicker">${escapeHTML(exercise.phase === 'warmup' ? 'WARM UP' : exercise.phase === 'cooldown' ? 'COOL DOWN' : 'TODAY’S MOVE')}</span><h3>${escapeHTML(exercise.name)}</h3><p>${escapeHTML(plannedDose(exercise, item))} · ${escapeHTML(exercise.equipment)}</p><small>${escapeHTML(exercise.howTo)}</small><details class="training-details"><summary>动作安全提醒</summary><p>${escapeHTML(exercise.watchOut)}</p></details>${muscleMap ? `<details class="coach-muscle-details"><summary>查看发力肌群</summary>${muscleMap}</details>` : ''}<div class="guided-previous">${escapeHTML(previousCopy)}</div></div></div>
     ${hasSets ? actualStrengthTime : ''}${controls}<p class="guided-estimate-note">消耗按体重、动作强度区间和实际用时估算。力量训练未填写时长时，按计划和完成组数估算。</p>
@@ -1490,6 +1491,7 @@ function renderTrainingPlan() {
   for (const control of ['trainingFocus', 'trainingEquipment', 'trainingDuration', 'regenerateTraining']) {
     document.getElementById(control).disabled = guidedActive;
   }
+  document.getElementById('trainingSettingsStatus').hidden = !guidedActive;
   document.getElementById('planKcal').textContent = `${summary.low}–${summary.high}`;
   document.getElementById('planMinutes').textContent = Math.round(summary.minutes);
   const setCount = plan.reduce((total, item) => {
@@ -1515,7 +1517,7 @@ function renderTrainingPlan() {
   if (goalCueNode) goalCueNode.textContent = goalCue;
   const todayLog = state.trainingLogs.find((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId && !log.demo);
   showcase.querySelector('[data-coach-start] span').textContent = todayLog ? '查看训练回顾'
-    : guidedActive ? '继续跟练' : '进入跟练';
+    : guidedActive ? '继续跟练' : '查看跟练';
   const completed = state.exerciseLogs.filter((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId);
   const completedLow = completed.reduce((sum, log) => sum + Number(log.kcalLow || 0), 0);
   const completedHigh = completed.reduce((sum, log) => sum + Number(log.kcalHigh || 0), 0);
@@ -5035,12 +5037,12 @@ function bindEvents() {
     }
     if (event.target.closest('[data-coach-start]')) {
       const guided = document.getElementById('guidedSession');
-      if (guided.querySelector('[data-guided-start]')) startGuidedWorkout();
       if (state.activeWorkout?.collapsed) {
         state.activeWorkout.collapsed = false;
         persist();
         renderGuidedWorkout();
       }
+      guided.querySelector('[data-guided-start]')?.focus({ preventScroll: true });
       guided.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     if (event.target.closest('[data-back-config]')) {
@@ -5124,6 +5126,13 @@ function bindEvents() {
         state.activeWorkout.closingEarly = true;
         persist();
         renderGuidedWorkout();
+      } else if (!Object.values(state.activeWorkout.setsByIndex || {}).some((sets) => sets.length > 0)) {
+        state.activeWorkout = null;
+        persist();
+        renderTrainingPlan();
+        syncGuidedClock();
+        document.getElementById('trainingSettingsTitle').focus({ preventScroll: true });
+        document.getElementById('trainingSettings').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
     if (event.target.closest('[data-guided-keep-going]') && state.activeWorkout) {

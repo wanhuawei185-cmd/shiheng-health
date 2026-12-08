@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="./back-coach.css?v=nutrition-coach-v1" />
     <link rel="stylesheet" href="./edition.css?v=10" />
     <link rel="stylesheet" href="./dining.css?v=20261208-home-nutrition" />
-    <link rel="stylesheet" href="./edition-training.css?v=9" />
+    <link rel="stylesheet" href="./edition-training.css?v=20261208-training-flow" />
     <link rel="stylesheet" href="./edition-dashboards.css?v=20261208-progress" />
     <link rel="stylesheet" href="./community.css?v=12" />
     <link rel="stylesheet" href="./energy-visuals.css?v=20261208-resting" />
@@ -224,7 +224,18 @@
         </section>
 
         <section class="view" id="view-training" aria-labelledby="trainingHeading">
-          <div class="page-intro"><h1 id="trainingHeading">今天<em>练什么？</em></h1><p>先看动作，再开始跟练。完成一项后，估算消耗会记入「能量」。</p></div>
+          <div class="page-intro"><h1 id="trainingHeading">今天<em>练什么？</em></h1><p>选好部位、器材和时间，再看动作示范和跟练安排。</p></div>
+          <section id="trainingSettings" class="training-controls card-surface" aria-labelledby="trainingSettingsTitle" data-page-unit="训练计划设置">
+            <h2 class="training-settings-title" id="trainingSettingsTitle" tabindex="-1">安排今天的训练</h2>
+            <label><span>今天想练</span><select id="trainingFocus"><option value="full">全身基础</option><option value="chest">胸部</option><option value="back">背部</option><option value="shoulders">肩部</option><option value="legs">腿部</option><option value="glutes">臀部</option><option value="core">核心稳定</option><option value="cardio">低冲击有氧</option><option value="running">跑步 / 跑走交替</option><option value="gym">健身房综合力量</option><option value="recovery">轻松恢复</option></select></label>
+            <label><span>可用器材</span><select id="trainingEquipment"><option value="bodyweight">徒手 / 家用椅</option><option value="band">有弹力带</option><option value="dumbbell">有轻哑铃</option><option value="gym">健身房器械</option><option value="running">跑步机 / 户外</option></select></label>
+            <label><span>可用时间</span><select id="trainingDuration"><option value="15">15 分钟</option><option value="20">20 分钟</option><option value="25" selected>25 分钟</option><option value="30">30 分钟</option><option value="35">35 分钟</option><option value="40">40 分钟</option><option value="45">45 分钟</option><option value="50">50 分钟</option><option value="60">60 分钟</option></select></label>
+            <button class="outline-button" id="regenerateTraining" type="button">换一组动作 ↻</button>
+            <div class="training-settings-status" id="trainingSettingsStatus" hidden>
+              <p>跟练进行中，结束本次跟练后可修改计划。</p>
+              <button type="button" class="outline-button" data-guided-return>返回跟练</button>
+            </div>
+          </section>
           <section id="backCoachShowcase" class="coach-showcase" aria-labelledby="backCoachTitle" data-page-unit="训练示范">
             <div class="coach-showcase-layout">
               <div>
@@ -234,8 +245,8 @@
                 <div class="coach-mode-switch" id="trainingModeSwitch" role="group" aria-label="选择训练部位"></div>
                 <div class="coach-moves" id="trainingPreviewChoices" role="group" aria-label="选择示范动作"></div>
                 <div class="coach-actions">
-                  <button type="button" class="coach-link" data-coach-start><span>进入跟练</span> <span aria-hidden="true">→</span></button>
-                  <button type="button" class="coach-link" data-back-config>自定义训练</button>
+                  <button type="button" class="coach-link" data-coach-start><span>查看跟练</span> <span aria-hidden="true">→</span></button>
+                  <button type="button" class="coach-link" data-back-config>调整力量动作</button>
                   <button type="button" class="coach-link" data-back-consult>问小拾训练师</button>
                 </div>
               </div>
@@ -243,19 +254,13 @@
             </div>
             <div id="backMuscleStage"></div>
           </section>
-          <details id="backCoachTargets" class="coach-targets card-surface" hidden>
-            <summary><strong>自定义力量训练</strong><span>组数、次数、重量和休息</span></summary>
-            <form id="backCoachTargetForm"></form>
-          </details>
-          <section class="training-controls card-surface" aria-label="训练计划设置" data-page-unit="选择部位与时长">
-            <label><span>今天想练</span><select id="trainingFocus"><option value="full">全身基础</option><option value="chest">胸部</option><option value="back">背部</option><option value="shoulders">肩部</option><option value="legs">腿部</option><option value="glutes">臀部</option><option value="core">核心稳定</option><option value="cardio">低冲击有氧</option><option value="running">跑步 / 跑走交替</option><option value="gym">健身房综合力量</option><option value="recovery">轻松恢复</option></select></label>
-            <label><span>可用器材</span><select id="trainingEquipment"><option value="bodyweight">徒手 / 家用椅</option><option value="band">有弹力带</option><option value="dumbbell">有轻哑铃</option><option value="gym">健身房器械</option><option value="running">跑步机 / 户外</option></select></label>
-            <label><span>可用时间</span><select id="trainingDuration"><option value="15">15 分钟</option><option value="20">20 分钟</option><option value="25" selected>25 分钟</option><option value="30">30 分钟</option><option value="35">35 分钟</option><option value="40">40 分钟</option><option value="45">45 分钟</option><option value="50">50 分钟</option><option value="60">60 分钟</option></select></label>
-            <button class="outline-button" id="regenerateTraining" type="button">重新排一组 ↻</button>
-          </section>
           <section class="training-plan-card card-surface" aria-labelledby="todayTrainingTitle" data-page-unit="今日训练安排">
             <div class="training-plan-head"><div><h2 id="todayTrainingTitle">今日训练安排</h2><p class="training-program-summary" id="trainingProgramSummary"></p><p id="trainingPlanCaption">热身 → 主训练 → 放松；按自己的节奏完成。</p><p class="training-goal-cue" id="trainingGoalCue"></p></div><div class="training-calorie"><strong id="planKcal">—</strong><span>kcal 估算区间</span></div></div>
             <div class="training-plan-meta"><span>⏱ <b id="planMinutes">—</b> 分钟</span><span>使用体重 <b id="planWeight">—</b> kg</span><span id="planFocusLabel">全身基础</span></div>
+            <details id="backCoachTargets" class="coach-targets card-surface" hidden>
+              <summary><strong>调整本组力量动作</strong><span>组数、次数、负重和休息</span></summary>
+              <form id="backCoachTargetForm"></form>
+            </details>
             <section class="guided-session" id="guidedSession" aria-live="polite" aria-label="训练跟练" data-page-unit="开始跟练"></section>
             <div id="trainingPlanList" class="training-plan-list" data-page-unit="动作清单"></div>
             <div class="training-estimate-note">计划用时包含组间休息和换动作时间。跟练可逐组记录重量及次数，运动消耗优先按实际用时估算。</div>
@@ -748,6 +753,6 @@
     <script src="./nutrition-coach.js?v=1"></script>
     <datalist id="communityCitySuggestions"></datalist>
     <script src="./community.js?v=20261207-pages"></script>
-    <script src="./app.js?v=20261208-goal-cards"></script>
+    <script src="./app.js?v=20261208-training-flow"></script>
   </body>
 </html>

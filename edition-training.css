@@ -742,3 +742,27 @@ body:has(.guided-session-dock:not([hidden])) .assistant-widget-toggle {
     font-size: 11px;
   }
 }
+
+#view-training .training-settings-title,
+#view-training .training-settings-status { grid-column: 1 / -1; }
+#view-training .training-settings-title {
+  margin: 0;
+  color: var(--edition-ink, #20362d);
+  font-size: clamp(18px, 2vw, 24px);
+}
+#view-training #regenerateTraining { align-self: end; }
+#view-training .training-settings-status:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: var(--edition-muted, #536953);
+  font-size: 13px;
+}
+#view-training .training-settings-status p { margin: 0; }
+#view-training #backCoachTargets { margin-top: 12px; }
+#view-training #backCoachTargets summary span { display: inline-block; }
+
+@media (max-width: 700px) {
+  #view-training #regenerateTraining { grid-column: auto; }
+}
