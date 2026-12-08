@@ -239,7 +239,7 @@
         <button type="button" class="text-button" data-work-clock data-hold-clock>${holdClock?.started ? '暂停并填入秒数' : holdClock?.elapsed ? '继续支撑计时' : '开始支撑计时'}</button></div>` : ''}
       <div class="guided-session-actions">
         ${records.length >= prescription.sets
-          ? `<button type="button" class="primary-button" data-guided-complete="${index}">完成此动作 <span>→</span></button>`
+          ? `<button type="button" class="primary-button" data-guided-complete="${index}">完成动作 <span>→</span></button>`
           : records.length ? `<button type="button" class="text-button" data-guided-complete-partial="${index}">按已记录组数结束</button>` : ''}
       </div>
     </section>`;

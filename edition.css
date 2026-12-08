@@ -410,3 +410,66 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 440px) {
   #view-today .meal-picks-sisu { grid-template-columns: minmax(0, 1fr); }
 }
+
+.sidebar {
+  background: linear-gradient(154deg, #f8fbf5, #eaf2e8 68%, #edf4ea);
+  border-color: #d5e4d6;
+}
+.sidebar .brand-mark {
+  background: linear-gradient(145deg, #4a795d, #244c3a);
+  box-shadow: inset 1px 1px #e9f7e268, 0 4px 12px #234c3b25;
+}
+.main-nav .nav-item {
+  min-height: 48px;
+  border-radius: 13px;
+  color: #445d4e;
+  transition: background-color .16s, color .16s, box-shadow .16s;
+}
+.main-nav .nav-item:hover {
+  border-color: #dce8dc;
+  background: #f5faf3;
+  transform: none;
+}
+.main-nav .nav-item.active {
+  color: var(--nav-color);
+  border-color: #cfdfcf;
+  background: linear-gradient(110deg, var(--nav-fill), #f6faf4);
+  box-shadow: inset 2px 0 var(--nav-color), 0 3px 10px #315b4210;
+}
+.main-nav .nav-item .nav-icon,
+.mobile-nav > button[data-view-target] > span:first-child {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  margin: 0;
+  border: 1px solid #ffffffa8;
+  border-radius: 9px;
+  background: linear-gradient(150deg, #ffffffb3, var(--nav-fill));
+  color: var(--nav-color);
+  box-shadow: inset 0 1px #fff, 0 2px 4px #304b4217;
+}
+.main-nav .nav-item.active .nav-icon,
+.mobile-nav > button[data-view-target].active > span:first-child {
+  border-color: transparent;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--nav-color) 75%, #a2b59a), var(--nav-color));
+  color: #fff;
+  box-shadow: inset 0 1px #ffffff40, 0 2px 5px #23493936;
+}
+:is(.main-nav, .mobile-nav) button > span:first-child svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:is(.main-nav, .mobile-nav) button:focus-visible { outline: 2px solid #4b7758; outline-offset: 2px; }
+@media (min-width: 701px) and (max-width: 930px) {
+  .main-nav .nav-item { justify-content: center; padding-inline: 4px; }
+}
+@media (max-width: 700px) {
+  .mobile-nav > button[data-view-target] > span:first-child { height: 29px; flex: 0 0 29px; }
+}

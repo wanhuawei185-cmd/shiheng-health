@@ -963,9 +963,10 @@ function renderGuidedWorkout() {
     if (active && (active.sessionId !== state.trainingSessionId || todayLog)) state.activeWorkout = null;
     dock.hidden = true;
     dock.innerHTML = '';
+    const next = nextIncompleteExerciseIndex(plan);
     host.innerHTML = todayLog
       ? `<div class="guided-session-finished"><span class="guided-kicker">SESSION SAVED</span><strong>今天的训练已记录</strong><small>${escapeHTML(todayLog.title)} · ${todayLog.minutes} 分钟动作计划 · ${todayLog.kcalLow}–${todayLog.kcalHigh} kcal 估算</small>${renderBackReview(todayLog)}</div>`
-      : `<div class="guided-session-launch"><div><strong>跟着计划练</strong><small>可按动作或组数记录，完成后同步到能量和进度。</small></div><button class="primary-button" type="button" data-guided-start>开始跟练 <span>↗</span></button></div>`;
+      : next < 0 ? '' : `<div class="guided-session-launch"><div><strong>跟着计划练</strong><small>可按动作或组数记录，完成后同步到能量和进度。</small></div><button class="primary-button" type="button" data-guided-start>${next > 0 ? '继续跟练' : '开始跟练'} <span>↗</span></button></div>`;
     return;
   }
 
@@ -1012,7 +1013,7 @@ function renderGuidedWorkout() {
       <label>实际时长（分钟）<input type="number" data-actual-minutes value="${workClock?.manual ?? Number(item.durationMin)}" min="0.1" max="180" step="any" inputmode="decimal"></label>
       <strong class="coach-duration-clock" id="guidedWorkClock">${formatClock(elapsedExerciseSeconds)}</strong>
       <button class="outline-button" type="button" data-work-clock>${workClock?.started ? '暂停并填入时间' : workClock?.elapsed ? '继续计时' : '开始计时'}</button>
-      <button class="primary-button" type="button" data-guided-complete="${index}">记录时长，下一项 <span>→</span></button>
+      <button class="primary-button" type="button" data-guided-complete="${index}">完成动作 <span>→</span></button>
     </div>`;
   const previousCopy = previous
     ? `上次训练 · ${previous.date} · ${hasSets ? `${previousSets.length} 组` : `${previous.minutes} 分钟`}`
@@ -1529,35 +1530,35 @@ function renderTrainingPlan() {
   const completedLow = completed.reduce((sum, log) => sum + Number(log.kcalLow || 0), 0);
   const completedHigh = completed.reduce((sum, log) => sum + Number(log.kcalHigh || 0), 0);
   document.getElementById('trainingPlanCaption').textContent = todayLog
-    ? `本组已记录：${completed.length} 个动作 · ${Math.round(todayLog.minutes)} 分钟 · ${todayLog.effort === 'easy' ? '比较轻松' : todayLog.effort === 'hard' ? '有点吃力' : '刚刚好'}`
+    ? `本组已记录：${completed.length} 个动作 · ${Math.round(todayLog.minutes)} 分钟 · ${todayLog.effort === 'easy' ? '比较轻松' : todayLog.effort === 'hard' ? '有点吃力' : todayLog.effort === 'moderate' ? '刚刚好' : '动作已保存'}`
     : guidedActive
       ? `跟练进行中：${completed.length}/${plan.length} 项完成；当前步骤与组记录已自动保存。`
     : completed.length
       ? `已完成 ${completed.length}/${plan.length} 项 · 今日打卡 ${completedLow}–${completedHigh} kcal；点击动作按钮可撤销。`
       : '热身 → 主训练 → 放松。力量动作在同一张卡里逐组完成。';
+  document.getElementById('trainingManualList').hidden = guidedActive;
   document.querySelector('#view-training .training-checkin').hidden = Boolean(todayLog || guidedActive || !completed.length);
   document.getElementById('trainingPlanList').innerHTML = plan.map((item, index) => {
     const exercise = exerciseCatalog.find((entry) => entry.id === item.id);
     if (!exercise) return '';
-    const estimate = estimateExercise(exercise, item.durationMin);
+    const doneLog = completed.find((log) => log.slotIndex === index);
+    const estimate = doneLog ? { low: doneLog.kcalLow, high: doneLog.kcalHigh } : estimateExercise(exercise, item.durationMin);
     const phase = exercise.phase === 'warmup' ? '热身' : exercise.phase === 'cooldown' ? '放松' : '主训练';
     const target = getExercisePrescription(exercise, item);
     const dose = `${escapeHTML(plannedDose(exercise, item))}${target.sets > 1 ? ` · 组间休息 ${target.restSec} 秒` : ''}`;
-    const doneLog = completed.find((log) => log.slotIndex === index);
-    const guidedIndex = state.activeWorkout?.sessionId === state.trainingSessionId ? nextIncompleteExerciseIndex(plan) : -1;
-    return `<article class="training-step-card ${guidedIndex === index ? 'is-guided-current' : ''}">
+    return `<article class="training-step-card${doneLog ? ' is-logged' : ''}">
       <span class="training-step-index">${String(index + 1).padStart(2, '0')}</span>
       <div class="training-step-main"><div class="training-step-title"><h3>${escapeHTML(exercise.name)}</h3><span>${phase}${item.round > 1 ? ` · 第${item.round}轮` : ''}</span></div>
         <p class="training-dose">${dose} <i>·</i> ${escapeHTML(exercise.equipment)}</p>
+        <details class="training-step-visual"><summary>查看动作说明</summary>${window.ExerciseIllustrations.render(exercise)}<p class="training-howto">${escapeHTML(exercise.howTo)}</p>
+          <details class="training-details"><summary>动作提醒与替代动作</summary><p>${escapeHTML(exercise.watchOut)}</p><small>可替代为：${escapeHTML(exercise.alternative)}</small></details>
+        </details>
       </div>
       <div class="training-step-side"><div class="training-step-kcal"><strong>${estimate.low}–${estimate.high}</strong><small>kcal估算</small></div>
         ${target.mode === 'duration' ? `<label class="training-duration-control">时长 <input type="number" min="0.1" max="180" step="any" value="${item.durationMin}" data-plan-duration="${index}" aria-label="${escapeHTML(exercise.name)}训练时长，分钟" ${doneLog || guidedActive ? 'disabled' : ''} /> 分钟</label>`
           : `<small class="training-duration-control">约 ${roundToTenth(item.durationMin)} 分钟</small>`}
         <button type="button" class="training-complete-button ${doneLog ? 'is-complete' : ''}" data-complete-exercise="${index}" ${guidedActive ? 'disabled' : ''} aria-pressed="${Boolean(doneLog)}">${doneLog ? '✓ 已完成 · 撤销' : '完成动作'}</button>
         ${!doneLog && !guidedActive && replacementFor(item, plan) ? `<button type="button" data-replace-index="${index}">换一个</button>` : ''}</div>
-      <details class="training-step-visual"><summary>查看动作说明</summary>${window.ExerciseIllustrations.render(exercise)}<p class="training-howto">${escapeHTML(exercise.howTo)}</p>
-        <details class="training-details"><summary>动作提醒与替代动作</summary><p>${escapeHTML(exercise.watchOut)}</p><small>可替代为：${escapeHTML(exercise.alternative)}</small></details>
-      </details>
     </article>`;
   }).join('');
   renderGuidedWorkout();
@@ -4688,7 +4689,7 @@ function recordTraining(effort, { unlockNext = false } = {}) {
   else state.activeWorkout = null;
   persist(); renderTrainingPlan(); renderExercises(); renderWeek(); renderNutritionDashboard();
   syncGuidedClock();
-  notify(unlockNext ? '已结束跟练，确认过的记录已保留。' : '已将完成动作和体感记入本周记录。');
+  notify(unlockNext ? '已结束跟练，确认过的记录已保留。' : effort === 'in_progress' ? '已将完成动作记入本周记录。' : '已将完成动作和体感记入本周记录。');
 }
 
 function stopGuidedWorkout() {
@@ -5110,7 +5111,11 @@ function bindEvents() {
       if (motionNote) motionNote.textContent = isPlaying ? '循环演示中 · 准备 → 动作 → 还原' : '点击播放分解动作';
     }
     const completeButton = event.target.closest('[data-complete-exercise]');
-    if (completeButton) toggleExerciseComplete(Number(completeButton.dataset.completeExercise));
+    if (completeButton && !completeButton.disabled && !state.activeWorkout) {
+      const index = Number(completeButton.dataset.completeExercise);
+      toggleExerciseComplete(index);
+      document.querySelector(`[data-complete-exercise="${index}"]`)?.focus({ preventScroll: true });
+    }
     if (event.target.closest('[data-guided-start]')) startGuidedWorkout();
     const backRow = event.target.closest('[data-back-record]');
     if (backRow) recordBackSet(Number(backRow.dataset.backRecord));

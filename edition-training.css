@@ -988,3 +988,61 @@ body:has(.guided-session-dock:not([hidden])) .assistant-widget-toggle {
   #view-training .training-plan-head .training-calorie { grid-area: 1 / 2; }
   #view-training .training-plan-head p { grid-column: 1 / -1; max-width: none; }
 }
+
+#view-training .training-manual-list { margin-top: 22px; }
+#view-training .training-manual-list[hidden] { display: none; }
+#view-training .training-manual-heading h3 {
+  margin: 0 0 5px;
+  font-size: 17px;
+  color: #284637;
+}
+#view-training .training-manual-heading p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #52695a;
+}
+#view-training .training-step-card.is-logged {
+  border-color: #c0d9c2;
+  background: #f2f8ef;
+}
+#view-training .training-complete-button {
+  min-height: 44px;
+  padding-inline: 12px;
+  border-color: #2f5d47;
+  background: #2f5d47;
+  color: #fff;
+}
+#view-training .training-complete-button.is-complete {
+  border-color: #bfd7c1;
+  background: #e4f0e3;
+  color: #294f39;
+}
+#view-training .training-complete-button:focus-visible { outline: 2px solid #467459; outline-offset: 2px; }
+#view-training .training-checkin .primary-button { min-height: 44px; justify-self: start; }
+
+#view-training .training-step-card .training-step-side { align-self: start; }
+#view-training .training-step-visual { min-width: 0; margin-top: 3px; }
+@media (max-width: 700px) {
+  #view-training .training-step-card {
+    grid-template-columns: 25px minmax(0, 1fr) max-content;
+    grid-template-rows: auto;
+    align-items: start;
+    gap: 7px;
+  }
+  #view-training .training-step-side {
+    grid-column: 3;
+    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: end;
+    gap: 4px;
+  }
+  #view-training .training-step-side .training-complete-button {
+    grid-row: 1;
+    min-height: 44px;
+    width: auto;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+  #view-training .training-step-kcal { grid-row: 2; text-align: right; }
+  #view-training .training-step-side .training-duration-control { font-size: 10px; white-space: nowrap; }
+}
