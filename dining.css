@@ -377,6 +377,44 @@
 .nutrition-composition-legend dt { font-size: 12px; }
 .nutrition-composition-legend dd { margin: 3px 0 0; font-size: 11px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .nutrition-composition-legend dd strong { font-size: clamp(15px, 2vw, 22px); }
+
+/* Home previews remain readable even when two meal cards share a narrow column. */
+#view-today .home-sisu-meal .nutrition-composition { container: home-meal-nutrition / inline-size; }
+#view-today .home-sisu-meal .nutrition-composition-legend { gap: 4px; }
+#view-today .home-sisu-meal .nutrition-composition-legend > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 7px clamp(4px, 2cqi, 9px);
+  border-radius: 7px;
+}
+#view-today .home-sisu-meal .nutrition-composition-legend dt {
+  font-size: clamp(10px, 5.7cqi, 12px);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+#view-today .home-sisu-meal .nutrition-composition-legend dd {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  margin: 0;
+  font-size: clamp(8px, 4.8cqi, 11px);
+  line-height: 1;
+  white-space: nowrap;
+}
+#view-today .home-sisu-meal .nutrition-composition-legend dd strong {
+  font-size: clamp(13px, 7.5cqi, 22px);
+  font-weight: 700;
+  line-height: 1.1;
+}
+@container home-meal-nutrition (max-width: 146px) {
+  #view-today .home-sisu-meal .nutrition-composition-legend { grid-template-columns: minmax(0, 1fr); }
+  #view-today .home-sisu-meal .nutrition-composition-legend > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    padding-inline: 8px;
+  }
+}
 #view-food .nutrition-items { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px; margin-top: 16px; }
 #view-food .nutrition-item { padding: 12px; border-radius: 10px; border-color: var(--dining-line); }
 #view-food .nutrition-item-top strong {
