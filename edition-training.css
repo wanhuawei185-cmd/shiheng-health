@@ -975,3 +975,16 @@ body:has(.guided-session-dock:not([hidden])) .assistant-widget-toggle {
   cursor: pointer;
 }
 #view-training .training-step-visual[open] > summary { margin-bottom: 7px; }
+
+@media (max-width: 600px) {
+  #view-training .training-plan-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+  }
+  #view-training .training-plan-head > div:first-child { display: contents; }
+  #view-training .training-plan-head h2 { grid-area: 1 / 1; }
+  #view-training .training-plan-head .training-calorie { grid-area: 1 / 2; }
+  #view-training .training-plan-head p { grid-column: 1 / -1; max-width: none; }
+}
