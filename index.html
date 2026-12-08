@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="./edition-training.css?v=9" />
     <link rel="stylesheet" href="./edition-dashboards.css?v=20261208-progress" />
     <link rel="stylesheet" href="./community.css?v=12" />
-    <link rel="stylesheet" href="./energy-visuals.css?v=20261208-energy" />
+    <link rel="stylesheet" href="./energy-visuals.css?v=20261208-resting" />
   </head>
   <body>
     <div class="app-shell">
@@ -396,10 +396,12 @@
                   <p class="energy-motion-value"><strong id="calorieBurnValue">—</strong> <span>kcal</span></p>
                   <p class="energy-motion-detail" id="calorieBurnDetail">今天还没有运动记录</p>
                 </article>
-                <div class="energy-secondary">
-                  <article><h3>静息能量</h3><strong id="calorieRestingValue">—</strong><small id="calorieRestingDetail">补齐资料后显示估算</small></article>
-                  <article><h3>静息与运动小计</h3><strong id="calorieSubtotalValue">—</strong><small>全天总消耗还包含日常活动</small></article>
-                </div>
+                <article class="energy-resting-panel" aria-labelledby="energyRestingTitle">
+                  <h2 id="energyRestingTitle">每日静息消耗估算</h2>
+                  <p class="energy-resting-value"><strong id="calorieRestingValue">—</strong> <span>kcal</span></p>
+                  <p class="energy-resting-detail">身体静息一天维持呼吸、心跳等所需的能量。</p>
+                  <p class="energy-resting-basis" id="calorieRestingDetail">补齐年龄、身高、体重和公式类别后显示。</p>
+                </article>
               </div>
             </div>
             <details class="energy-manual-fold">
@@ -664,6 +666,6 @@
     <script src="./nutrition-coach.js?v=1"></script>
     <datalist id="communityCitySuggestions"></datalist>
     <script src="./community.js?v=20261207-pages"></script>
-    <script src="./app.js?v=20261207-v18"></script>
+    <script src="./app.js?v=20261208-resting"></script>
   </body>
 </html>

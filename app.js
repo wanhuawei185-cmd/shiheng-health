@@ -3061,7 +3061,6 @@ function renderCaloriesDashboard() {
   const hasMeals = nutrition.logs.length > 0;
   const intake = hasMeals ? energyRangeLabel(nutrition.kcalLow, nutrition.kcalHigh) : '—';
   const burn = energyRangeLabel(exercise.low, exercise.high);
-  const subtotal = resting === null ? '—' : `${energyRangeLabel(resting + exercise.low, resting + exercise.high)} kcal`;
   const lowPercent = Math.max(0, nutrition.kcalLow / targets.energy * 100);
   const highPercent = Math.max(lowPercent, nutrition.kcalHigh / targets.energy * 100);
   const lowArc = Math.min(100, lowPercent);
@@ -3087,9 +3086,10 @@ function renderCaloriesDashboard() {
   else if (exercise.minutes) burnDetails.push(`${exercise.sessions} 组训练 · ${exercise.minutes} 分钟`);
   if (exercise.manual) burnDetails.push(`其他运动 ${exercise.manual} kcal`);
   document.getElementById('calorieBurnDetail').textContent = burnDetails.join(' · ') || '今天还没有运动记录';
-  document.getElementById('calorieRestingValue').textContent = resting === null ? '—' : `${resting} kcal`;
-  document.getElementById('calorieRestingDetail').textContent = resting === null ? '补齐年龄、身高、体重和公式类别后估算' : 'Mifflin–St Jeor 静息能量估算';
-  document.getElementById('calorieSubtotalValue').textContent = subtotal;
+  document.getElementById('calorieRestingValue').textContent = resting === null ? '—' : String(resting);
+  document.getElementById('calorieRestingDetail').textContent = resting === null
+    ? '补齐年龄、身高、体重和公式类别后显示。'
+    : '依据 Mifflin–St Jeor 方程估算。';
 
   const meals = nutrition.logs.slice().reverse().map((log) => `<li><span><strong>${escapeHTML(log.title || '餐食')}</strong><small>${[log.time, log.source || '摄入记录'].filter(Boolean).map(escapeHTML).join(' · ')}</small></span><b>${energyRangeLabel(log.totalKcalLow, log.totalKcalHigh)} kcal</b></li>`).join('');
   document.getElementById('calorieIntakeLog').innerHTML = meals || '<li class="calorie-empty">今天还没有摄入记录。去「吃饭」记下一餐，就会显示在这里。</li>';
