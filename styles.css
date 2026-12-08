@@ -2578,3 +2578,50 @@ html[data-public-demo="true"] #localDemoToggle { display: none; }
 @media (max-width: 480px) {
   .activity-choices { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Illustrated activity goals */
+.goal-picker { min-width: 0; margin: 0; padding: 0; border: 0; }
+.goal-picker legend { padding: 0; color: #214537; font-size: 1rem; font-weight: 700; }
+.goal-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 8px; }
+.profile-form .goal-choice {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  padding: 8px 4px 10px;
+  border: 1px solid #d7e2d5;
+  border-radius: 13px;
+  background: linear-gradient(155deg, var(--goal-tint, #edf2fa), #fcfdf9 88%);
+  color: #234537;
+  cursor: pointer;
+}
+.goal-choice:nth-child(2) { --goal-tint: #dee8f6; }
+.goal-choice:nth-child(3) { --goal-tint: #fae8dc; }
+.goal-choice:nth-child(4) { --goal-tint: #eee7f6; }
+.profile-form .goal-choice:has(input:checked) { border-color: #4e7d60; box-shadow: inset 0 0 0 1px #4e7d60; }
+.goal-choice:has(input:focus-visible) { outline: 2px solid #285e42; outline-offset: 2px; }
+.profile-form .goal-choice input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  opacity: 0;
+}
+.goal-choice img { display: block; height: clamp(76px, 12vw, 108px); width: auto; max-width: 100%; object-fit: contain; }
+.goal-choice-copy { display: grid; gap: 3px; text-align: center; font-size: .9rem; line-height: 1.35; }
+.goal-choice-copy small { color: #4b6554; font-size: .75rem; }
+.goal-check {
+  position: absolute;
+  inset: 8px 8px auto auto;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #37654b;
+  color: white;
+  font-size: 12px;
+  opacity: 0;
+}
+.goal-choice input:checked + .goal-check { opacity: 1; }

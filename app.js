@@ -2554,13 +2554,13 @@ function renderProfile() {
   document.getElementById('profileUniversity').value = state.profile.universityName || currentCampus?.school || '';
   resetCommunityCityDraft(document.getElementById('profileForm'), state.profile.communityCity);
   refreshCampusSuggestions(document.getElementById('profileUniversity'));
-  document.getElementById('profileGoalType').value = normalizeGoalType(state.profile.goalType, PROFILE_GOAL_SCHEMA_VERSION);
   document.getElementById('profileWeight').value = state.profile.weight;
   document.getElementById('profileTarget').value = state.profile.target;
   document.getElementById('profileHeight').value = state.profile.heightCm ?? '';
   document.getElementById('profileAge').value = state.profile.age ?? '';
   document.getElementById('profileEnergySex').value = state.profile.energySex || '';
   const profileForm = document.getElementById('profileForm');
+  profileForm.elements.namedItem('goalType').value = normalizeGoalType(state.profile.goalType, PROFILE_GOAL_SCHEMA_VERSION);
   profileForm.elements.namedItem('activityLevel').value = state.profile.activityLevel || '';
   renderActivityPreview(profileForm);
   document.getElementById('profileBodyfat').value = state.profile.bodyfat ?? '';
@@ -3522,7 +3522,7 @@ function fillOnboardingForm(prefill = false) {
   for (const [key, value] of Object.entries({
     name: 'onboardName', universityName: 'onboardUniversity',
     weight: 'onboardWeight', heightCm: 'onboardHeight', age: 'onboardAge',
-    energySex: 'onboardEnergySex', goalType: 'onboardGoalType',
+    energySex: 'onboardEnergySex',
     target: 'onboardTarget', budget: 'onboardBudget', scene: 'onboardScene', bodyfat: 'onboardBodyfat',
     targetBodyfat: 'onboardTargetBodyfat', foodPreference: 'onboardFoodPreference',
     trainingFocus: 'onboardFocus', trainingEquipment: 'onboardEquipment', trainingDuration: 'onboardDuration'
@@ -3530,6 +3530,7 @@ function fillOnboardingForm(prefill = false) {
     const control = document.getElementById(value);
     if (control && Object.hasOwn(values, key) && values[key] !== null && values[key] !== undefined) control.value = String(values[key]);
   }
+  form.elements.namedItem('goalType').value = values.goalType || 'daily';
   form.elements.namedItem('activityLevel').value = values.activityLevel || '';
   renderActivityPreview(form);
   resetCommunityCityDraft(form, prefill ? state.profile.communityCity : '');
