@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="./back-coach.css?v=nutrition-coach-v1" />
     <link rel="stylesheet" href="./edition.css?v=10" />
     <link rel="stylesheet" href="./dining.css?v=20261208-home-nutrition" />
-    <link rel="stylesheet" href="./edition-training.css?v=20261208-training-stop" />
+    <link rel="stylesheet" href="./edition-training.css?v=20261208-training-time" />
     <link rel="stylesheet" href="./edition-dashboards.css?v=20261208-progress" />
     <link rel="stylesheet" href="./community.css?v=12" />
     <link rel="stylesheet" href="./energy-visuals.css?v=20261208-resting" />
@@ -224,13 +224,34 @@
         </section>
 
         <section class="view" id="view-training" aria-labelledby="trainingHeading">
-          <div class="page-intro"><h1 id="trainingHeading">今天<em>练什么？</em></h1><p>选好部位、器材和时间，再看动作示范和跟练安排。</p></div>
+          <header class="page-intro training-hero">
+            <div>
+              <h1 id="trainingHeading">今天，<em>动起来。</em></h1>
+              <p>按你的时间和器材安排训练，先看动作，再开始跟练。</p>
+              <button class="primary-button training-hero-action" type="button" data-page-unit-target="trainingSettings">设置训练 <span aria-hidden="true">↓</span></button>
+            </div>
+            <div class="training-hero-visual" aria-hidden="true"><div class="training-hero-dumbbell"><i></i><i></i></div></div>
+          </header>
           <section id="trainingSettings" class="training-controls card-surface" aria-labelledby="trainingSettingsTitle" data-page-unit="训练计划设置">
             <h2 class="training-settings-title" id="trainingSettingsTitle" tabindex="-1">安排今天的训练</h2>
             <label><span>今天想练</span><select id="trainingFocus"><option value="full">全身基础</option><option value="chest">胸部</option><option value="back">背部</option><option value="shoulders">肩部</option><option value="legs">腿部</option><option value="glutes">臀部</option><option value="core">核心稳定</option><option value="cardio">低冲击有氧</option><option value="running">跑步 / 跑走交替</option><option value="gym">健身房综合力量</option><option value="recovery">轻松恢复</option></select></label>
             <label><span>可用器材</span><select id="trainingEquipment"><option value="bodyweight">徒手 / 家用椅</option><option value="band">有弹力带</option><option value="dumbbell">有轻哑铃</option><option value="gym">健身房器械</option><option value="running">跑步机 / 户外</option></select></label>
-            <label><span>可用时间</span><select id="trainingDuration"><option value="15">15 分钟</option><option value="20">20 分钟</option><option value="25" selected>25 分钟</option><option value="30">30 分钟</option><option value="35">35 分钟</option><option value="40">40 分钟</option><option value="45">45 分钟</option><option value="50">50 分钟</option><option value="60">60 分钟</option></select></label>
             <button class="outline-button" id="regenerateTraining" type="button">换一组动作 ↻</button>
+            <fieldset class="training-time">
+              <legend>可用时间</legend>
+              <label class="training-time-entry">
+                <span>手动输入</span>
+                <input id="trainingDuration" type="number" value="25" min="15" max="60" step="1" inputmode="numeric" required aria-describedby="trainingDurationHelp" />
+                <span>分钟</span>
+              </label>
+              <p class="training-time-help" id="trainingDurationHelp">可输入 15–60 的整数，按回车或移开光标应用。</p>
+              <div class="training-time-presets" role="group" aria-label="快捷选择训练时间">
+                <button type="button" data-training-minutes="15" aria-pressed="false"><strong>15</strong> 分钟</button>
+                <button type="button" data-training-minutes="30" aria-pressed="false"><strong>30</strong> 分钟</button>
+                <button type="button" data-training-minutes="45" aria-pressed="false"><strong>45</strong> 分钟</button>
+                <button type="button" data-training-minutes="60" aria-pressed="false"><strong>60</strong> 分钟</button>
+              </div>
+            </fieldset>
             <div class="training-settings-status" id="trainingSettingsStatus" hidden>
               <p>跟练进行中。结束跟练后可重新选择，已记录的动作和组数会保留。</p>
               <button type="button" class="outline-button" data-guided-return>返回跟练</button>
@@ -641,7 +662,7 @@
             <p class="onboarding-section-title">运动安排</p>
             <label>想优先练什么<select name="trainingFocus" id="onboardFocus"><option value="full">全身基础</option><option value="chest">胸部</option><option value="back">背部</option><option value="shoulders">肩部</option><option value="legs">腿部</option><option value="glutes">臀部</option><option value="core">核心稳定</option><option value="cardio">低冲击有氧</option><option value="running">跑步 / 跑走交替</option><option value="gym">健身房综合力量</option><option value="recovery">轻松恢复</option></select></label>
             <label>训练器材<select name="trainingEquipment" id="onboardEquipment"><option value="bodyweight">徒手 / 家用椅</option><option value="band">弹力带</option><option value="dumbbell">轻哑铃</option><option value="gym">健身房器械</option><option value="running">跑步机 / 户外</option></select></label>
-            <label>单次训练时长<select name="trainingDuration" id="onboardDuration"><option value="15">约 15 分钟</option><option value="20">约 20 分钟</option><option value="25" selected>约 25 分钟</option><option value="30">约 30 分钟</option><option value="35">约 35 分钟</option><option value="40">约 40 分钟</option><option value="45">约 45 分钟</option><option value="50">约 50 分钟</option><option value="60">约 60 分钟</option></select></label>
+            <label>单次训练时长（分钟）<input type="number" name="trainingDuration" id="onboardDuration" min="15" max="60" step="1" value="25" inputmode="numeric" required /></label>
             <p class="onboarding-help">之后可以随时调整训练部位、器材和时长。</p>
           </fieldset>
           <div class="onboarding-privacy"><span aria-hidden="true">◉</span><p>档案、饮食和训练记录保存在此浏览器。</p></div>
@@ -754,6 +775,6 @@
     <script src="./nutrition-coach.js?v=1"></script>
     <datalist id="communityCitySuggestions"></datalist>
     <script src="./community.js?v=20261207-pages"></script>
-    <script src="./app.js?v=20261208-training-stop"></script>
+    <script src="./app.js?v=20261208-training-time"></script>
   </body>
 </html>

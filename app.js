@@ -393,6 +393,11 @@ function normalizeActiveWorkout(candidate, sessionId, sessionDate) {
   };
 }
 
+function validTrainingDuration(value) {
+  const minutes = Number(value);
+  return Number.isInteger(minutes) && minutes >= 15 && minutes <= 60 ? minutes : null;
+}
+
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -413,6 +418,7 @@ function loadState() {
       profileOnboardingDismissed: typeof saved.profileOnboardingDismissed === 'boolean' ? saved.profileOnboardingDismissed : true,
       localMenuRecords: sanitizeLocalMenuRecords(saved.localMenuRecords),
       trainingFocus: saved.trainingFocus === 'lower' ? 'legs' : saved.trainingFocus === 'upper' ? 'full' : saved.trainingFocus || defaults.trainingFocus,
+      trainingDuration: validTrainingDuration(saved.trainingDuration) ?? defaults.trainingDuration,
       backTargets: window.BackCoach.normalizeTargets(saved.backTargets),
       trainingLogs: Array.isArray(saved.trainingLogs) ? saved.trainingLogs : defaults.trainingLogs,
       trainingPlanItems: !legacyFocus && Array.isArray(saved.trainingPlanItems) ? saved.trainingPlanItems : null,
@@ -765,6 +771,22 @@ function legacyTrainingPlan() {
     });
   }
   return plan;
+}
+
+function updateTrainingDuration(rawValue) {
+  const input = document.getElementById('trainingDuration');
+  if (input.disabled) return;
+  const minutes = validTrainingDuration(rawValue);
+  if (minutes === null) {
+    input.value = String(state.trainingDuration);
+    notify('请输入 15–60 之间的整数分钟。');
+    return;
+  }
+  if (minutes === state.trainingDuration) return;
+  state.trainingDuration = minutes;
+  state.trainingPlanItems = null;
+  startNewTrainingSession();
+  persist(); renderTrainingPlan(); renderExercises();
 }
 
 function getTrainingPlan() {
@@ -1493,6 +1515,10 @@ function renderTrainingPlan() {
   }
   for (const control of ['trainingFocus', 'trainingEquipment', 'trainingDuration', 'regenerateTraining']) {
     document.getElementById(control).disabled = guidedActive;
+  }
+  for (const button of document.querySelectorAll('[data-training-minutes]')) {
+    button.disabled = guidedActive;
+    button.setAttribute('aria-pressed', String(Number(button.dataset.trainingMinutes) === state.trainingDuration));
   }
   document.getElementById('trainingSettingsStatus').hidden = !guidedActive;
   document.getElementById('planKcal').textContent = `${summary.low}–${summary.high}`;
@@ -3657,7 +3683,7 @@ function saveOnboarding(event) {
   state.vegetarianOnly = foodPreference === 'vegetarian';
   state.trainingFocus = String(data.get('trainingFocus') || 'full');
   state.trainingEquipment = String(data.get('trainingEquipment') || 'bodyweight');
-  state.trainingDuration = Number(data.get('trainingDuration')) || 25;
+  state.trainingDuration = validTrainingDuration(data.get('trainingDuration')) ?? 25;
   if (state.trainingFocus === 'running') state.trainingEquipment = 'running';
   if (state.trainingFocus === 'gym') state.trainingEquipment = 'gym';
   if (state.trainingEquipment === 'running' && state.trainingFocus !== 'running') state.trainingFocus = 'running';
@@ -4899,7 +4925,7 @@ function validateProfileBackup(payload) {
     campusId: /^[a-z0-9-]{2,64}$/.test(String(source.campusId || '')) ? String(source.campusId) : 'sisu-songjiang',
     trainingFocus: Object.hasOwn(TRAINING_FOCUS_LABELS, source.trainingFocus) ? source.trainingFocus : 'full',
     trainingEquipment: ['bodyweight', 'band', 'dumbbell', 'gym', 'running'].includes(source.trainingEquipment) ? source.trainingEquipment : 'bodyweight',
-    trainingDuration: [15, 20, 25, 30, 35, 40, 45, 50, 60].includes(Number(source.trainingDuration)) ? Number(source.trainingDuration) : 25,
+    trainingDuration: validTrainingDuration(source.trainingDuration) ?? 25,
     trainingVariant: validBackupNumber(source.trainingVariant, 0, 10000, 0), trainingPlanItems: planItems, backTargets: window.BackCoach.normalizeTargets(source.backTargets),
     trainingLogs, exerciseLogs, mealLogs, weightLog,
     localMenuRecords: sanitizeLocalMenuRecords(source.localMenuRecords),
@@ -5376,10 +5402,14 @@ function bindEvents() {
     state.trainingPlanItems = null; state.trainingVariant = 0; startNewTrainingSession();
     persist(); renderTrainingPlan(); renderExercises();
   });
-  document.getElementById('trainingDuration').addEventListener('change', (event) => {
-    state.trainingDuration = Number(event.target.value); state.trainingPlanItems = null; startNewTrainingSession();
-    persist(); renderTrainingPlan(); renderExercises();
+  const durationInput = document.getElementById('trainingDuration');
+  durationInput.addEventListener('change', () => updateTrainingDuration(durationInput.value));
+  durationInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') durationInput.blur();
   });
+  for (const button of document.querySelectorAll('[data-training-minutes]')) {
+    button.addEventListener('click', () => updateTrainingDuration(button.dataset.trainingMinutes));
+  }
   document.getElementById('regenerateTraining').addEventListener('click', () => {
     state.trainingVariant = (Number(state.trainingVariant) || 0) + 1;
     state.trainingPlanItems = null; startNewTrainingSession(); persist(); renderTrainingPlan(); renderExercises();
