@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="./back-coach.css?v=nutrition-coach-v1" />
     <link rel="stylesheet" href="./edition.css?v=10" />
     <link rel="stylesheet" href="./dining.css?v=20261208-home-nutrition" />
-    <link rel="stylesheet" href="./edition-training.css?v=20261208-training-flow" />
+    <link rel="stylesheet" href="./edition-training.css?v=20261208-training-stop" />
     <link rel="stylesheet" href="./edition-dashboards.css?v=20261208-progress" />
     <link rel="stylesheet" href="./community.css?v=12" />
     <link rel="stylesheet" href="./energy-visuals.css?v=20261208-resting" />
@@ -232,8 +232,9 @@
             <label><span>可用时间</span><select id="trainingDuration"><option value="15">15 分钟</option><option value="20">20 分钟</option><option value="25" selected>25 分钟</option><option value="30">30 分钟</option><option value="35">35 分钟</option><option value="40">40 分钟</option><option value="45">45 分钟</option><option value="50">50 分钟</option><option value="60">60 分钟</option></select></label>
             <button class="outline-button" id="regenerateTraining" type="button">换一组动作 ↻</button>
             <div class="training-settings-status" id="trainingSettingsStatus" hidden>
-              <p>跟练进行中，结束本次跟练后可修改计划。</p>
+              <p>跟练进行中。结束跟练后可重新选择，已记录的动作和组数会保留。</p>
               <button type="button" class="outline-button" data-guided-return>返回跟练</button>
+              <button type="button" class="outline-button" data-guided-stop>结束跟练并修改</button>
             </div>
           </section>
           <section id="backCoachShowcase" class="coach-showcase" aria-labelledby="backCoachTitle" data-page-unit="训练示范">
@@ -753,6 +754,6 @@
     <script src="./nutrition-coach.js?v=1"></script>
     <datalist id="communityCitySuggestions"></datalist>
     <script src="./community.js?v=20261207-pages"></script>
-    <script src="./app.js?v=20261208-training-flow"></script>
+    <script src="./app.js?v=20261208-training-stop"></script>
   </body>
 </html>

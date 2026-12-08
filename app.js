@@ -954,12 +954,12 @@ function renderGuidedWorkout() {
   dock.innerHTML = `<span class="guided-dock-pulse" aria-hidden="true"></span><span><strong>训练进行中</strong><small>${index < 0 ? '动作已完成 · 选择体感保存' : `第 ${index + 1}/${plan.length} 项`}</small></span><b id="guidedDockElapsed">${formatClock(elapsed)}</b><button type="button" data-guided-return>返回跟练</button>`;
 
   if (active.collapsed) {
-    host.innerHTML = `<div class="guided-session-collapsed"><span class="guided-dock-pulse" aria-hidden="true"></span><div><strong>跟练已保留</strong><small>${index < 0 ? '动作已完成，记录体感即可结束' : `进行到第 ${index + 1}/${plan.length} 项`} · <b id="guidedElapsed">${formatClock(elapsed)}</b></small></div><button class="outline-button" type="button" data-guided-resume>继续跟练</button></div>`;
+    host.innerHTML = `<div class="guided-session-collapsed"><span class="guided-dock-pulse" aria-hidden="true"></span><div><strong>跟练已保留</strong><small>${index < 0 ? '动作已完成，记录体感即可结束' : `进行到第 ${index + 1}/${plan.length} 项`} · <b id="guidedElapsed">${formatClock(elapsed)}</b></small></div><button class="outline-button" type="button" data-guided-resume>继续跟练</button><button class="text-button" type="button" data-guided-stop>结束跟练并修改</button></div>`;
     return;
   }
 
   if (index < 0 || active.closingEarly) {
-    host.innerHTML = `<div class="guided-session-closeout"><div><span class="guided-kicker">WORKOUT COMPLETE</span><h3>${active.closingEarly ? '保存已完成的训练' : '这组动作完成了。'}</h3><p>跟练 ${formatClock(elapsed)} · 选择体感，保存已确认的动作到进度。</p>${active.closingEarly ? '<button type="button" class="outline-button" data-guided-keep-going>返回继续训练</button>' : ''}</div><div class="effort-buttons"><button type="button" data-guided-effort="easy">比较轻松</button><button type="button" data-guided-effort="moderate">刚刚好</button><button type="button" data-guided-effort="hard">有点吃力</button></div></div>`;
+    host.innerHTML = `<div class="guided-session-closeout"><div><span class="guided-kicker">WORKOUT COMPLETE</span><h3>${active.closingEarly ? '保存已完成的训练' : '这组动作完成了。'}</h3><p>跟练 ${formatClock(elapsed)} · 选择体感，保存已确认的动作到进度。</p>${active.closingEarly ? '<button type="button" class="outline-button" data-guided-keep-going>返回继续训练</button>' : ''}<button type="button" class="text-button" data-guided-stop>跳过体感，结束跟练</button></div><div class="effort-buttons"><button type="button" data-guided-effort="easy">比较轻松</button><button type="button" data-guided-effort="moderate">刚刚好</button><button type="button" data-guided-effort="hard">有点吃力</button></div></div>`;
     return;
   }
 
@@ -1012,7 +1012,10 @@ function renderGuidedWorkout() {
   const muscleMap = window.BackInsights.renderMap(exercise);
   host.innerHTML = `<div class="guided-session-active">
     <div class="guided-session-bar"><div><span class="guided-dock-pulse" aria-hidden="true"></span><strong>跟练进行中</strong><small>第 ${index + 1} / ${plan.length} 项</small></div><div class="guided-session-clock"><span>已训练</span><strong id="guidedElapsed">${formatClock(elapsed)}</strong></div><button class="text-button" type="button" data-guided-minimize>收起</button></div>
-    <div class="guided-session-early"><button type="button" class="text-button" data-guided-end-early>${hasHistoryToSave ? '提前保存' : '退出跟练，修改计划'}</button></div>
+    <div class="guided-session-early">
+      ${hasHistoryToSave ? '<button type="button" class="text-button" data-guided-end-early>提前保存并填写体感</button>' : ''}
+      <button type="button" class="text-button" data-guided-stop>结束跟练并修改</button>
+    </div>
     <div class="guided-plan-progress"><div class="guided-plan-progress-heading"><span>本次动作进度</span><strong>${completedSlots.size} / ${plan.length} 项</strong></div><div class="guided-plan-progress-track" role="progressbar" aria-label="训练动作完成进度" aria-valuemin="0" aria-valuemax="${plan.length}" aria-valuenow="${completedSlots.size}"><i style="width:${progressPercent}%"></i></div><ol class="guided-plan-steps">${progressItems}</ol></div>
     <div class="guided-current-exercise"><div class="guided-current-visual">${motion}</div><div class="guided-current-copy"><span class="guided-kicker">${escapeHTML(exercise.phase === 'warmup' ? 'WARM UP' : exercise.phase === 'cooldown' ? 'COOL DOWN' : 'TODAY’S MOVE')}</span><h3>${escapeHTML(exercise.name)}</h3><p>${escapeHTML(plannedDose(exercise, item))} · ${escapeHTML(exercise.equipment)}</p><small>${escapeHTML(exercise.howTo)}</small><details class="training-details"><summary>动作安全提醒</summary><p>${escapeHTML(exercise.watchOut)}</p></details>${muscleMap ? `<details class="coach-muscle-details"><summary>查看发力肌群</summary>${muscleMap}</details>` : ''}<div class="guided-previous">${escapeHTML(previousCopy)}</div></div></div>
     ${hasSets ? actualStrengthTime : ''}${controls}<p class="guided-estimate-note">消耗按体重、动作强度区间和实际用时估算。力量训练未填写时长时，按计划和完成组数估算。</p>
@@ -4652,7 +4655,7 @@ function updatePlanExerciseDuration(index, rawValue) {
   renderExercises();
 }
 
-function recordTraining(effort) {
+function recordTraining(effort, { unlockNext = false } = {}) {
   const existing = state.trainingLogs.find((log) => log.date === dateKey(new Date()) && log.sessionId === state.trainingSessionId && !log.demo);
   if (existing) {
     notify('这组训练已经记录过了。');
@@ -4676,11 +4679,46 @@ function recordTraining(effort) {
     demo: false
   });
   state.trainingLogs = state.trainingLogs.slice(-30);
-  state.lastAdjustment = effort;
-  state.activeWorkout = null;
+  if (effort !== 'in_progress') state.lastAdjustment = effort;
+  if (unlockNext) startNewTrainingSession();
+  else state.activeWorkout = null;
   persist(); renderTrainingPlan(); renderExercises(); renderWeek(); renderNutritionDashboard();
   syncGuidedClock();
-  notify('已将完成动作和体感记入本周记录。');
+  notify(unlockNext ? '已结束跟练，确认过的记录已保留。' : '已将完成动作和体感记入本周记录。');
+}
+
+function stopGuidedWorkout() {
+  const active = state.activeWorkout;
+  if (!active) return;
+  const plan = getTrainingPlan();
+  const recordedSlots = new Set(state.exerciseLogs
+    .filter((log) => log.sessionId === active.sessionId)
+    .map((log) => log.slotIndex));
+
+  // Keep confirmed sets even if the user has not advanced to the next action.
+  for (const [rawIndex, sets] of Object.entries(active.setsByIndex || {})) {
+    const index = Number(rawIndex);
+    if (!plan[index] || !sets.length || recordedSlots.has(index)) continue;
+    const clock = active.actionClock;
+    const duration = clock?.index === index
+      ? Number(clock.started ? roundToTenth(workClockElapsed(clock) / 60_000) : clock.manual)
+      : 0;
+    toggleExerciseComplete(index, duration >= 0.1 && duration <= 180 ? duration : null);
+  }
+
+  const today = dateKey(new Date());
+  const hasRecordedActions = state.exerciseLogs.some((log) => log.date === today && log.sessionId === active.sessionId);
+  if (hasRecordedActions) {
+    recordTraining('in_progress', { unlockNext: true });
+  } else {
+    state.activeWorkout = null;
+    persist();
+    renderTrainingPlan();
+    syncGuidedClock();
+    notify('已结束跟练，可以修改计划。');
+  }
+  document.getElementById('trainingSettingsTitle').focus({ preventScroll: true });
+  document.getElementById('trainingSettings').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function saveManualExerciseEntry(inputId = 'manualExerciseKcalInputCalories') {
@@ -5126,14 +5164,11 @@ function bindEvents() {
         state.activeWorkout.closingEarly = true;
         persist();
         renderGuidedWorkout();
-      } else if (!Object.values(state.activeWorkout.setsByIndex || {}).some((sets) => sets.length > 0)) {
-        state.activeWorkout = null;
-        persist();
-        renderTrainingPlan();
-        syncGuidedClock();
-        document.getElementById('trainingSettingsTitle').focus({ preventScroll: true });
-        document.getElementById('trainingSettings').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
+    }
+    if (event.target.closest('[data-guided-stop]')) {
+      stopGuidedWorkout();
+      return;
     }
     if (event.target.closest('[data-guided-keep-going]') && state.activeWorkout) {
       state.activeWorkout.closingEarly = false;
