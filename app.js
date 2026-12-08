@@ -2560,7 +2560,9 @@ function renderProfile() {
   document.getElementById('profileHeight').value = state.profile.heightCm ?? '';
   document.getElementById('profileAge').value = state.profile.age ?? '';
   document.getElementById('profileEnergySex').value = state.profile.energySex || '';
-  document.getElementById('profileActivityLevel').value = state.profile.activityLevel || '';
+  const profileForm = document.getElementById('profileForm');
+  profileForm.elements.namedItem('activityLevel').value = state.profile.activityLevel || '';
+  renderActivityPreview(profileForm);
   document.getElementById('profileBodyfat').value = state.profile.bodyfat ?? '';
   document.getElementById('profileTargetBodyfat').value = state.profile.targetBodyfat ?? '';
   document.getElementById('profileBudget').value = state.profile.budget;
@@ -2946,7 +2948,7 @@ function getNutritionTargets() {
   const autoEnergy = state.energyMode === 'auto' ? estimateMaintenanceEnergy(state.profile) : null;
   const energy = autoEnergy === null
     ? Math.min(5000, Math.max(1000, Number(state.energyTarget) || 2000))
-    : Math.round(autoEnergy / 50) * 50;
+    : roundMaintenanceEnergy(autoEnergy);
   const range = (lowRatio, highRatio, kcalPerGram) => ({
     low: energy * lowRatio / kcalPerGram,
     high: energy * highRatio / kcalPerGram,
@@ -2967,6 +2969,37 @@ function getNutritionTargets() {
     fat: range(.20, .30, 9),
     proteinBasis: exerciseProtein ? '运动成年人参考值（ISSN）' : '宏量营养素供能参考（WS/T 578.1—2017）'
   };
+}
+
+function renderActivityPreview(form) {
+  const controls = form.elements;
+  const profile = Object.fromEntries(['age', 'heightCm', 'weight', 'energySex', 'activityLevel']
+    .map((name) => [name, controls.namedItem(name).value]));
+  const estimate = estimateMaintenanceEnergy(profile);
+  const preview = form.querySelector('[data-activity-value]');
+  const detail = form.querySelector('[data-activity-detail]');
+  const manual = state.energyMode === 'manual';
+  const reference = manual ? getNutritionTargets().energy : null;
+
+  if (estimate !== null) {
+    const energy = roundMaintenanceEnergy(estimate);
+    preview.textContent = `每日维持能量估算 · ${energy} kcal`;
+    detail.textContent = manual
+      ? `能量页当前使用手动参考值 ${reference} kcal。可在能量页点「开启自动估算」采用此参考。`
+      : '保存后，能量页的「每日参考」会采用此估算。';
+    return;
+  }
+
+  preview.textContent = manual ? `手动参考值 · ${reference} kcal` : '每日维持能量估算';
+  const missing = getMissingMaintenanceFields(profile).filter((name) => name !== '日常活动等级');
+  if (!profile.activityLevel) detail.textContent = '选择活动量后，可预览维持当前体重所需的每日能量。';
+  else if (Number(profile.age) > 0 && Number(profile.age) < 19) detail.textContent = '成人维持能量估算适用于 19 岁及以上。';
+  else if (missing.length) detail.textContent = `请补齐或检查${missing.join('、')}，即可预览。`;
+  else detail.textContent = '当前资料超出估算范围，可以在能量页手动设置每日参考值。';
+}
+
+function roundMaintenanceEnergy(estimate) {
+  return Math.round(estimate / 50) * 50;
 }
 
 function estimateMaintenanceEnergy(profile) {
@@ -3489,7 +3522,7 @@ function fillOnboardingForm(prefill = false) {
   for (const [key, value] of Object.entries({
     name: 'onboardName', universityName: 'onboardUniversity',
     weight: 'onboardWeight', heightCm: 'onboardHeight', age: 'onboardAge',
-    energySex: 'onboardEnergySex', activityLevel: 'onboardActivity', goalType: 'onboardGoalType',
+    energySex: 'onboardEnergySex', goalType: 'onboardGoalType',
     target: 'onboardTarget', budget: 'onboardBudget', scene: 'onboardScene', bodyfat: 'onboardBodyfat',
     targetBodyfat: 'onboardTargetBodyfat', foodPreference: 'onboardFoodPreference',
     trainingFocus: 'onboardFocus', trainingEquipment: 'onboardEquipment', trainingDuration: 'onboardDuration'
@@ -3497,6 +3530,8 @@ function fillOnboardingForm(prefill = false) {
     const control = document.getElementById(value);
     if (control && Object.hasOwn(values, key) && values[key] !== null && values[key] !== undefined) control.value = String(values[key]);
   }
+  form.elements.namedItem('activityLevel').value = values.activityLevel || '';
+  renderActivityPreview(form);
   resetCommunityCityDraft(form, prefill ? state.profile.communityCity : '');
   refreshCampusSuggestions(document.getElementById('onboardUniversity'));
 }
@@ -5229,6 +5264,11 @@ function bindEvents() {
     else closeProfile();
   });
   document.getElementById('profileForm').addEventListener('submit', saveProfile);
+  for (const form of document.querySelectorAll('#profileForm, #onboardingForm')) {
+    form.addEventListener('input', (event) => {
+      if (['age', 'heightCm', 'weight', 'energySex', 'activityLevel'].includes(event.target.name)) renderActivityPreview(form);
+    });
+  }
   document.getElementById('exportProfileData').addEventListener('click', exportProfileData);
   document.getElementById('importProfileData').addEventListener('click', () => document.getElementById('profileDataFile').click());
   document.getElementById('profileDataFile').addEventListener('change', (event) => { void importProfileDataFile(event); });
