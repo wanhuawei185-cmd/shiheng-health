@@ -395,7 +395,7 @@ function normalizeActiveWorkout(candidate, sessionId, sessionDate) {
 
 function validTrainingDuration(value) {
   const minutes = Number(value);
-  return Number.isInteger(minutes) && minutes >= 15 && minutes <= 60 ? minutes : null;
+  return Number.isInteger(minutes) && minutes >= 15 && minutes <= 180 ? minutes : null;
 }
 
 function loadState() {
@@ -779,7 +779,7 @@ function updateTrainingDuration(rawValue) {
   const minutes = validTrainingDuration(rawValue);
   if (minutes === null) {
     input.value = String(state.trainingDuration);
-    notify('请输入 15–60 之间的整数分钟。');
+    notify('请输入 15–180 之间的整数分钟。');
     return;
   }
   if (minutes === state.trainingDuration) return;

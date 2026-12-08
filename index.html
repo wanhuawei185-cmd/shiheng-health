@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="./back-coach.css?v=nutrition-coach-v1" />
     <link rel="stylesheet" href="./edition.css?v=10" />
     <link rel="stylesheet" href="./dining.css?v=20261208-home-nutrition" />
-    <link rel="stylesheet" href="./edition-training.css?v=20261208-training-time" />
+    <link rel="stylesheet" href="./edition-training.css?v=20261208-training-180" />
     <link rel="stylesheet" href="./edition-dashboards.css?v=20261208-progress" />
     <link rel="stylesheet" href="./community.css?v=12" />
     <link rel="stylesheet" href="./energy-visuals.css?v=20261208-resting" />
@@ -241,15 +241,19 @@
               <legend>可用时间</legend>
               <label class="training-time-entry">
                 <span>手动输入</span>
-                <input id="trainingDuration" type="number" value="25" min="15" max="60" step="1" inputmode="numeric" required aria-describedby="trainingDurationHelp" />
+                <input id="trainingDuration" type="number" value="25" min="15" max="180" step="1" inputmode="numeric" required aria-describedby="trainingDurationHelp" />
                 <span>分钟</span>
               </label>
-              <p class="training-time-help" id="trainingDurationHelp">可输入 15–60 的整数，按回车或移开光标应用。</p>
+              <p class="training-time-help" id="trainingDurationHelp">可输入 15–180 的整数，按回车或移开光标应用。</p>
               <div class="training-time-presets" role="group" aria-label="快捷选择训练时间">
                 <button type="button" data-training-minutes="15" aria-pressed="false"><strong>15</strong> 分钟</button>
                 <button type="button" data-training-minutes="30" aria-pressed="false"><strong>30</strong> 分钟</button>
                 <button type="button" data-training-minutes="45" aria-pressed="false"><strong>45</strong> 分钟</button>
                 <button type="button" data-training-minutes="60" aria-pressed="false"><strong>60</strong> 分钟</button>
+                <button type="button" data-training-minutes="75" aria-pressed="false"><strong>75</strong> 分钟</button>
+                <button type="button" data-training-minutes="90" aria-pressed="false"><strong>90</strong> 分钟</button>
+                <button type="button" data-training-minutes="105" aria-pressed="false"><strong>105</strong> 分钟</button>
+                <button type="button" data-training-minutes="120" aria-pressed="false"><strong>120</strong> 分钟</button>
               </div>
             </fieldset>
             <div class="training-settings-status" id="trainingSettingsStatus" hidden>
@@ -662,7 +666,7 @@
             <p class="onboarding-section-title">运动安排</p>
             <label>想优先练什么<select name="trainingFocus" id="onboardFocus"><option value="full">全身基础</option><option value="chest">胸部</option><option value="back">背部</option><option value="shoulders">肩部</option><option value="legs">腿部</option><option value="glutes">臀部</option><option value="core">核心稳定</option><option value="cardio">低冲击有氧</option><option value="running">跑步 / 跑走交替</option><option value="gym">健身房综合力量</option><option value="recovery">轻松恢复</option></select></label>
             <label>训练器材<select name="trainingEquipment" id="onboardEquipment"><option value="bodyweight">徒手 / 家用椅</option><option value="band">弹力带</option><option value="dumbbell">轻哑铃</option><option value="gym">健身房器械</option><option value="running">跑步机 / 户外</option></select></label>
-            <label>单次训练时长（分钟）<input type="number" name="trainingDuration" id="onboardDuration" min="15" max="60" step="1" value="25" inputmode="numeric" required /></label>
+            <label>单次训练时长（分钟）<input type="number" name="trainingDuration" id="onboardDuration" min="15" max="180" step="1" value="25" inputmode="numeric" required /></label>
             <p class="onboarding-help">之后可以随时调整训练部位、器材和时长。</p>
           </fieldset>
           <div class="onboarding-privacy"><span aria-hidden="true">◉</span><p>档案、饮食和训练记录保存在此浏览器。</p></div>
@@ -775,6 +779,6 @@
     <script src="./nutrition-coach.js?v=1"></script>
     <datalist id="communityCitySuggestions"></datalist>
     <script src="./community.js?v=20261207-pages"></script>
-    <script src="./app.js?v=20261208-training-time"></script>
+    <script src="./app.js?v=20261208-training-180"></script>
   </body>
 </html>
